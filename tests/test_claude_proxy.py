@@ -101,6 +101,7 @@ def test_stream_translator_empty_completion():
 
 async def _fake_chat(req):
     body = await req.json()
+    proxy._last_seen_model = body.get("model")
     if body.get("stream"):
         resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
         await resp.prepare(req)
@@ -138,6 +139,7 @@ async def _start(app):
 
 
 async def _setup(auth=False):
+    proxy._last_seen_model = None
     up_app = web.Application()
     up_app.router.add_post("/v1/chat/completions", _fake_chat)
     up_runner, up_port = await _start(up_app)
@@ -239,5 +241,44 @@ def test_count_tokens():
                 out = await r.json()
                 assert r.status == 200 and out["input_tokens"] >= 1
         finally:
+            await ups.cleanup(); await prs.cleanup()
+    _run(go())
+
+
+# ---------------------------------------------------------------------------
+# model alias rewrite (UPSTREAM_MODEL)
+# ---------------------------------------------------------------------------
+
+def test_model_alias_pure_translation():
+    old = proxy.UPSTREAM_MODEL
+    proxy.UPSTREAM_MODEL = "qwen4u"
+    try:
+        out = proxy.anthropic_to_openai(
+            {"model": "claude-3-5-sonnet", "max_tokens": 5,
+             "messages": [{"role": "user", "content": "hi"}]})
+        assert out["model"] == "qwen4u"
+        proxy.UPSTREAM_MODEL = ""
+        out2 = proxy.anthropic_to_openai(
+            {"model": "keep", "max_tokens": 5,
+             "messages": [{"role": "user", "content": "hi"}]})
+        assert out2["model"] == "keep"
+    finally:
+        proxy.UPSTREAM_MODEL = old
+
+
+def test_model_alias_passthrough_end_to_end():
+    async def go():
+        ups, prs, port = await _setup()
+        old = proxy.UPSTREAM_MODEL
+        proxy.UPSTREAM_MODEL = "qwen4u"
+        try:
+            async with ClientSession() as s:
+                r = await s.post(f"http://127.0.0.1:{port}/v1/chat/completions",
+                                 json={"model": "anything-at-all",
+                                       "messages": [{"role": "user", "content": "hi"}]})
+                assert r.status == 200
+                assert proxy._last_seen_model == "qwen4u"
+        finally:
+            proxy.UPSTREAM_MODEL = old
             await ups.cleanup(); await prs.cleanup()
     _run(go())

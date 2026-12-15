@@ -10,13 +10,16 @@
 #   deploy.sh <host> <port> <user> <pass> status
 set -uo pipefail
 
-[ $# -ge 6 ] || { echo "usage: deploy.sh <host> <port> <user> <pass> <prepare|serve|status> [args]"; exit 2; }
+[ $# -ge 5 ] || { echo "usage: deploy.sh <host> <port> <user> <pass> <prepare|serve|status> [args]"; exit 2; }
 H="$1" P="$2" U="$3" PW="$4" CMD="$5"; shift 5
 ROOT=/root/autodl-tmp/qwen-deploy
 DIR="$(cd "$(dirname "$0")" && pwd)/remote"
 
 command -v sshpass >/dev/null || { echo "local dep missing: sshpass"; exit 1; }
 SSHOPTS="-o StrictHostKeyChecking=no -o ServerAliveInterval=30"
+# Sandboxed/CI environments often have no direct egress: route ssh through an
+# HTTP CONNECT helper by exporting SSH_PROXY_CMD (e.g. "python3 http_connect.py %h %p").
+[ -n "${SSH_PROXY_CMD:-}" ] && SSHOPTS="$SSHOPTS -o ProxyCommand=$SSH_PROXY_CMD"
 SSH() { sshpass -p "$PW" ssh $SSHOPTS -p "$P" "$U@$H" "$@"; }
 SCP() { sshpass -p "$PW" scp $SSHOPTS -P "$P" "$@"; }
 
@@ -60,7 +63,9 @@ serve)
     echo "TIMEOUT — check $ROOT/logs/serve.log"; SSH "tail -20 $ROOT/logs/serve.log 2>/dev/null"; exit 1
     ;;
 status)
-    SSH "cat $ROOT/state.json 2>/dev/null; echo; pgrep -af 'llama-server|claude_proxy' || echo '(not running)'; tail -3 $ROOT/logs/*.log 2>/dev/null | tail -20"
+    # hostname/uptime fingerprint: after an instance reset the provider assigns
+    # a new ssh port — hitting a recycled container looks exactly like "no GPU".
+    SSH "echo host=\$(hostname) up=\$(uptime -p 2>/dev/null || echo '?'); cat $ROOT/state.json 2>/dev/null; echo; pgrep -af 'ollama|llama-server|claude_proxy' || echo '(not running)'; tail -3 $ROOT/logs/*.log 2>/dev/null | tail -20"
     ;;
 *)
     echo "unknown phase: $CMD"; exit 2 ;;

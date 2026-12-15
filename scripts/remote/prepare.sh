@@ -19,7 +19,11 @@ REPO_URL="${LLAMA_CPP_URL:-https://github.com/ggml-org/llama.cpp}"
 MIRROR_BASE="${HF_MIRROR:-https://hf-mirror.com/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/main}"
 SHARD1="Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00001-of-00002.gguf"
 SHARD2="Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00002-of-00002.gguf"
+SINGLE="Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf"
+SINGLE_URL="$MIRROR_BASE/recompute-20261205/gguf/$SINGLE"
+SINGLE_SEED="/root/autodl-tmp/Qwen4-35B/$SINGLE"   # previously downloaded copy
 JOBS="${PREP_JOBS:-2}"   # cardless: 0.5 core / 2GB — keep it low
+export PATH="/usr/local/musa/bin:$PATH"
 
 mkdir -p "$LOGS" "$MODEL_DIR" "$ROOT/scripts"
 exec >>"$LOGS/prepare.log" 2>&1
@@ -57,6 +61,14 @@ if ! command -v sshpass >/dev/null; then
 fi
 command -v sshpass >/dev/null || log "WARN: sshpass missing — ssh-r reverse tunnel mode will not work"
 
+# frpc pre-install for frp tunnel mode (used by tunnel.sh at serve time)
+if ! command -v frpc >/dev/null 2>&1; then
+    curl -sfL "https://ghfast.top/https://github.com/fatedier/frp/releases/download/v0.61.1/frp_0.61.1_linux_amd64.tar.gz" \
+        -o /tmp/frp.tgz && tar -xzf /tmp/frp.tgz -C /tmp \
+        && install /tmp/frp_0.61.1_linux_amd64/frpc /usr/local/bin/frpc \
+        && log "frpc pre-installed" || log "WARN frpc install failed — tunnel.sh will retry at serve time"
+fi
+
 # ---- 2. swap (best effort; container may lack CAP_SYS_ADMIN) --------------
 if ! swapon --show 2>/dev/null | grep -q qwen-swap; then
     fallocate -l 2G "$ROOT/qwen-swap" && chmod 600 "$ROOT/qwen-swap" \
@@ -64,28 +76,43 @@ if ! swapon --show 2>/dev/null | grep -q qwen-swap; then
         && log "swap 2G enabled" || log "swap not permitted — continuing without"
 fi
 
-# ---- 3. model download (38.6GB total, ~70min @ 9MB/s) --------------------
-for f in "$SHARD1" "$SHARD2"; do
-    log "downloading $f"
-    bash "$ROOT/scripts/dl_model.sh" "$MIRROR_BASE/$f" "$MODEL_DIR/$f" "${DL_PARTS:-16}" \
-        && log "ok $f" || { state_set model_ok false; log "FATAL download $f"; exit 1; }
-done
-state_set model_ok true
-
-# ---- 4. clone llama.cpp ---------------------------------------------------
-if [ ! -d "$SRC/.git" ]; then
-    git clone -q --depth 1 "$REPO_URL" "$SRC" || { state_set clone_ok false; log "FATAL clone"; exit 1; }
+# ---- 3. model: prefer single-file GGUF (zero-download path) ----------------
+if [ ! -f "$MODEL_DIR/$SINGLE" ] && [ -f "$SINGLE_SEED" ]; then
+    ln -sf "$SINGLE_SEED" "$MODEL_DIR/$SINGLE" && log "linked seed copy -> $MODEL_DIR/$SINGLE"
 fi
-state_set clone_ok true
-
-# ---- 5. low-parallel build attempt ----------------------------------------
-if [ -x "$BIN" ]; then
-    state_set build_ok true
+# authoritative size via Content-Range (HEAD on hf-mirror may return an error page)
+remote_cl=$(curl -s --max-time 30 -r 0-0 -o /dev/null -D - "$SINGLE_URL" | tr -d '\r' \
+    | awk 'BEGIN{IGNORECASE=1} /^content-range/{n=split($2,a,"/"); print a[n]}' | tail -1)
+if [ -f "$MODEL_DIR/$SINGLE" ] && [ -n "$remote_cl" ] \
+   && [ "$(stat -Lc%s "$MODEL_DIR/$SINGLE")" = "$remote_cl" ]; then
+    log "single-file model complete ($remote_cl bytes) — download skipped"
+elif [ -f "$MODEL_DIR/$SINGLE" ]; then
+    have=$(stat -Lc%s "$MODEL_DIR/$SINGLE"); log "resuming single-file at $have/$remote_cl"
+    curl -fL --retry 10 --retry-delay 5 -C - -o "$MODEL_DIR/$SINGLE" "$SINGLE_URL" \
+        && [ "$(stat -c%s "$MODEL_DIR/$SINGLE")" = "$remote_cl" ] \
+        || { state_set model_ok false; log "FATAL single-file download"; exit 1; }
 else
-    if command -v mcc >/dev/null 2>&1; then
-        log "cmake configure (GGML_MUSA=1)"
+    for f in "$SHARD1" "$SHARD2"; do
+        log "downloading $f"
+        bash "$ROOT/scripts/dl_model.sh" "$MIRROR_BASE/$f" "$MODEL_DIR/$f" "${DL_PARTS:-16}" \
+            && log "ok $f" || { state_set model_ok false; log "FATAL download $f"; exit 1; }
+    done
+fi
+state_set model_ok true
+state_set model_file "$([ -f "$MODEL_DIR/$SINGLE" ] && echo "$SINGLE" || echo "$SHARD1")"
+
+# ---- 4/5. engine runtime -----------------------------------------------------
+# Default: MooreThreads' official ollama-musa prebuilt (121MB, minutes, zero
+# compile). Mainline llama.cpp compiles on MUSA 5.2.0 but its server crashes at
+# startup (softmax >48KB dynamic shared mem rejected by S4000 driver) — building
+# it cardless for ~80 minutes is wasted effort. Set LLAMA_FALLBACK=1 only for
+# experiments on images where the crash is fixed.
+if [ "${LLAMA_FALLBACK:-0}" = 1 ]; then
+    if [ -x "$BIN" ]; then
+        state_set build_ok true
+    elif command -v mcc >/dev/null 2>&1; then
+        log "cmake configure (GGML_MUSA=1, legacy llama.cpp path)"
         cmake -S "$SRC" -B "$BUILD" -DGGML_MUSA=1 -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release \
-            && log "building with -j$JOBS (cardless: slow, may OOM — that is expected and recoverable)" \
             && cmake --build "$BUILD" --target llama-server -j"$JOBS" \
             && state_set build_ok true || {
                 state_set build_ok false
@@ -94,6 +121,18 @@ else
     else
         state_set build_ok false
         log "no MUSA toolkit visible in cardless mode — build deferred to carded boot"
+    fi
+    if [ ! -d "$SRC/.git" ]; then
+        git clone -q --depth 1 "$REPO_URL" "$SRC" || { state_set clone_ok false; log "FATAL clone"; exit 1; }
+    fi
+    state_set clone_ok true
+    state_set engine llama
+else
+    if bash "$ROOT/scripts/fetch_ollama.sh"; then
+        state_set ollama_ok true; state_set engine ollama
+    else
+        state_set ollama_ok false
+        log "WARN: ollama fetch failed now — serve.sh retries (single 121MB file, recovers fast)"
     fi
 fi
 
@@ -109,7 +148,10 @@ log ">>> bash $ROOT/onboot.sh"
 state_set onboot_hint "bash $ROOT/onboot.sh"
 
 # ---- final -----------------------------------------------------------------
-phase=$([ "$(python3 -c 'import json;print(json.load(open("'$STATE'")).get("build_ok",""))')" = "true" ] && echo prepared || echo building)
+ok=$(python3 -c 'import json;print(json.load(open("'$STATE'")).get("ollama_ok",""))' 2>/dev/null)
+okb=$(python3 -c 'import json;print(json.load(open("'$STATE'")).get("build_ok",""))' 2>/dev/null)
+phase=$([ "$ok" = "true" ] || [ "$okb" = "true" ] && echo prepared || echo building)
 state_set phase "$phase"
+log "=== prepare done: phase=$phase engine=$(python3 -c 'import json;print(json.load(open("'$STATE'")).get("engine",""))' 2>/dev/null) ==="
 log "=== prepare done: phase=$phase ==="
 log "next: switch to carded mode (有卡), then: bash $ROOT/scripts/serve.sh  (or reboot; onboot.sh handles it)"

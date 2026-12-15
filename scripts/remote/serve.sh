@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # serve.sh [platform|sshr|frp] [tunnel-args...] — carded-mode (有卡) full start.
-# Builds llama.cpp if the cardless attempt failed, starts llama-server with the
-# largest context that fits in VRAM (auto-degrades 64k→16k on OOM), starts the
-# OpenAI+Claude proxy, brings up the public tunnel, smoke-tests both APIs.
+#
+# Engine (default ollama): MooreThreads' official ollama-musa prebuilt runtime.
+# Mainline llama.cpp compiles on MUSA 5.2.0 but llama-server CRASHES at startup
+# (softmax kernel >48KB dynamic shared memory rejected by the S4000 driver) —
+# set ENGINE=llama only for experiments on images where that got fixed.
+#
+# Flow: GPU check -> engine (fetch+import if needed) -> gateway :8082
+#       -> tunnel -> smoke both API dialects -> state=serving.
 # Idempotent: safe to call repeatedly / from onboot.sh.
 set -uo pipefail
 
@@ -10,9 +15,9 @@ ROOT=/root/autodl-tmp/qwen-deploy
 LOGS=$ROOT/logs
 STATE=$ROOT/state.json
 MODEL_DIR=$ROOT/models
-SRC=$ROOT/llama.cpp
-BIN=$SRC/build/bin/llama-server
-SHARD1=$MODEL_DIR/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00001-of-00002.gguf
+[ -f "$ROOT/frps.env" ] && . "$ROOT/frps.env"   # TUNNEL_MODE/PROXY_KEY/FRPS_*
+MODEL_NAME="${OLLAMA_MODEL:-qwen4u}"
+export PATH="/usr/local/musa/bin:$PATH"
 UPSTREAM=http://127.0.0.1:8081
 
 MODE="${1:-${TUNNEL_MODE:-platform}}"; shift || true
@@ -23,7 +28,8 @@ export UPSTREAM PORT="$PROXY_PORT" PROXY_KEY
 mkdir -p "$LOGS"
 exec >>"$LOGS/serve.log" 2>&1
 cd "$ROOT"
-log "=== serve start (mode=$MODE) ==="
+log() { echo "[serve $(date +%F\ %T)] $*"; }
+log "=== serve start (mode=$MODE engine=${ENGINE:-ollama}) host=$(hostname) up=$(uptime -p 2>/dev/null || echo '?') ==="
 
 state_set() {
     python3 - "$STATE" "$1" "$2" <<'PY'
@@ -36,76 +42,96 @@ PY
 }
 
 # ---- 1. GPU present? --------------------------------------------------------
-mxs=$(mx-smi 2>&1 || true)
+mxs=$(mx-smi 2>/dev/null || mthreads-gmi 2>&1 || true)
 if ! echo "$mxs" | grep -qiE "MTT|S[0-9]{3,4}|GPU"; then
-    log "FATAL: no MUSA GPU visible — switch instance to carded mode (有卡模式) first"
+    log "FATAL: no MUSA GPU visible."
+    log "  (a) If the instance was recently RESET/RECREATED: providers assign a"
+    log "      NEW ssh port per incarnation — your session may be hitting the OLD"
+    log "      recycled container. Re-copy the ssh command from the provider"
+    log "      console and verify \`hostname\` changed before blaming hardware."
+    log "  (b) Otherwise switch the instance to carded mode (有卡模式) first."
     echo "$mxs" | tail -3
     exit 2
 fi
 log "GPU ok: $(echo "$mxs" | grep -iE 'MTT|S[0-9]{3,4}' | head -1)"
 
-# ---- 2. build if the cardless attempt failed --------------------------------
-if [ ! -x "$BIN" ]; then
-    jobs=$(( $(nproc) > 8 ? 8 : $(nproc) ))
-    log "building llama.cpp with -j$jobs (first carded boot only)"
-    cmake -S "$SRC" -B "$SRC/build" -DGGML_MUSA=1 -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release \
-        && cmake --build "$SRC/build" --target llama-server -j"$jobs" \
-        || { state_set build_ok false; log "FATAL: build failed"; exit 1; }
-    state_set build_ok true
-fi
-
-# ---- 3. llama-server with context auto-degrade -------------------------------
-wait_health() { # $1=seconds
-    for _ in $(seq 1 "$1"); do
-        curl -sf "$UPSTREAM/health" >/dev/null 2>&1 && return 0
-        pgrep -f "llama-server" >/dev/null || return 1
-        sleep 2
-    done
-    return 1
-}
-
-if ! wait_health 5; then
-    pkill -f llama-server 2>/dev/null; sleep 2
-    started=""
-    for ctx in 65536 49152 32768 16384; do
-        log "starting llama-server ctx=$ctx"
-        nohup "$BIN" -m "$SHARD1" -c "$ctx" -ngl 999 --parallel 4 \
-              --host 0.0.0.0 --port 8081 -fa off \
-              ${LLAMA_API_KEY:+--api-key "$LLAMA_API_KEY"} \
-              >>"$LOGS/llama-server.log" 2>&1 &
-        if wait_health 240; then started=$ctx; break; fi
-        log "ctx=$ctx failed (OOM?) — degrading"
-        pkill -f llama-server 2>/dev/null; sleep 3
-    done
-    [ -n "$started" ] || { log "FATAL: llama-server failed at every ctx size"; state_set phase ready; exit 1; }
-    log "llama-server up, ctx=$started"
-    state_set ctx "$started"
+# ---- 2. engine ---------------------------------------------------------------
+if [ "${ENGINE:-ollama}" = "ollama" ]; then
+    if [ ! -x "$ROOT/ollama/bin/ollama" ]; then
+        bash "$ROOT/scripts/fetch_ollama.sh" || { state_set engine_ok false; log "FATAL: ollama fetch failed"; exit 1; }
+    fi
+    state_set engine ollama; state_set engine_ok true
+    bash "$ROOT/scripts/serve_ollama.sh" || { log "FATAL: ollama stack"; exit 1; }
 else
-    log "llama-server already running"
+    # ---- legacy llama.cpp path (known startup crash on MUSA 5.2.0) ----------
+    SRC=$ROOT/llama.cpp
+    BIN=$SRC/build/bin/llama-server
+    SHARD1=$MODEL_DIR/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00001-of-00002.gguf
+    SINGLE=$MODEL_DIR/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf
+    [ -f "$SINGLE" ] && SHARD1="$SINGLE"
+    state_set engine llama
+    if [ ! -x "$BIN" ]; then
+        jobs=$(( $(nproc) > 8 ? 8 : $(nproc) ))
+        log "building llama.cpp with -j$jobs (known to crash at runtime on MUSA 5.2.0)"
+        cmake -S "$SRC" -B "$SRC/build" -DGGML_MUSA=1 -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release \
+            && cmake --build "$SRC/build" --target llama-server -j"$jobs" \
+            || { state_set build_ok false; log "FATAL: build failed"; exit 1; }
+        state_set build_ok true
+    fi
+    wait_health() { # $1=seconds
+        for _ in $(seq 1 "$1"); do
+            curl -sf "$UPSTREAM/health" >/dev/null 2>&1 && return 0
+            pgrep -f "llama-server" >/dev/null || return 1
+            sleep 2
+        done
+        return 1
+    }
+    if ! wait_health 5; then
+        pkill -f llama-server 2>/dev/null; sleep 2
+        started=""
+        for ctx in 65536 49152 32768 16384; do
+            log "starting llama-server ctx=$ctx"
+            nohup "$BIN" -m "$SHARD1" -c "$ctx" -ngl 999 --parallel 4 \
+                  --host 0.0.0.0 --port 8081 -fa off \
+                  ${LLAMA_API_KEY:+--api-key "$LLAMA_API_KEY"} \
+                  >>"$LOGS/llama-server.log" 2>&1 &
+            if wait_health 240; then started=$ctx; break; fi
+            log "ctx=$ctx failed — degrading"
+            pkill -f llama-server 2>/dev/null; sleep 3
+        done
+        [ -n "$started" ] || { log "FATAL: llama-server failed at every ctx size"; state_set phase ready; exit 1; }
+        log "llama-server up, ctx=$started"
+        state_set ctx "$started"
+    else
+        log "llama-server already running"
+    fi
+    MODEL_NAME="${LLAMA_MODEL_NAME:-qwen}"
 fi
 
-# ---- 4. Claude/OpenAI proxy ---------------------------------------------------
+# ---- 3. gateway (both engine paths end here) ----------------------------------
 if ! pgrep -f "claude_proxy.py" >/dev/null; then
-    nohup python3 "$ROOT/scripts/claude_proxy.py" >>"$LOGS/proxy.log" 2>&1 &
+    (cd "$ROOT/scripts" && UPSTREAM=$UPSTREAM PORT=$PROXY_PORT PROXY_KEY="$PROXY_KEY" \
+        UPSTREAM_MODEL="$MODEL_NAME" \
+        nohup python3 claude_proxy.py >>"$LOGS/proxy.log" 2>&1 &)
     sleep 2
 fi
 pgrep -f claude_proxy.py >/dev/null \
     || { log "FATAL: proxy failed"; tail -5 "$LOGS/proxy.log"; exit 1; }
 log "proxy up on :$PROXY_PORT (OpenAI + Claude dialects)"
 
-# ---- 5. public tunnel ----------------------------------------------------------
+# ---- 4. public tunnel ----------------------------------------------------------
 bash "$ROOT/scripts/tunnel.sh" "$MODE" "$@"
 
-# ---- 6. smoke test both dialects ------------------------------------------------
+# ---- 5. smoke test both dialects ------------------------------------------------
 base="http://127.0.0.1:$PROXY_PORT"
 ok_openai=0; ok_claude=0
 [ -n "$PROXY_KEY" ] && H_AUTH=(-H "Authorization: Bearer $PROXY_KEY") || H_AUTH=()
 curl -sf "${H_AUTH[@]}" "$base/v1/chat/completions" -H 'Content-Type: application/json' \
-     -d '{"model":"qwen","max_tokens":8,"messages":[{"role":"user","content":"ping"}]}' >/dev/null \
+     -d "{\"model\":\"$MODEL_NAME\",\"max_tokens\":8,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}" >/dev/null \
     && ok_openai=1
 curl -sf "${H_AUTH[@]}" "$base/v1/messages" -H 'Content-Type: application/json' \
      -H 'anthropic-version: 2023-06-01' \
-     -d '{"model":"qwen","max_tokens":8,"messages":[{"role":"user","content":"ping"}]}' >/dev/null \
+     -d "{\"model\":\"$MODEL_NAME\",\"max_tokens\":8,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}" >/dev/null \
     && ok_claude=1
 log "smoke: openai=$ok_openai claude=$ok_claude"
 

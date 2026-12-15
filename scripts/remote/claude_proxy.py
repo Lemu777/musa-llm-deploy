@@ -25,6 +25,10 @@ from aiohttp import ClientSession, ClientTimeout, web
 UPSTREAM = os.environ.get("UPSTREAM", "http://127.0.0.1:8081").rstrip("/")
 PORT = int(os.environ.get("PORT", "8082"))
 PROXY_KEY = os.environ.get("PROXY_KEY", "")
+UPSTREAM_MODEL = os.environ.get("UPSTREAM_MODEL", "")
+# When set (e.g. "qwen4u"), EVERY request's model field is rewritten to it.
+# Clients send arbitrary names ("claude-3-5-sonnet", "qwen", "default") while
+# the engine registers exactly one model — without the alias every call 404s.
 
 STOP_REASON = {"stop": "end_turn", "length": "max_tokens", "content_filter": "end_turn"}
 
@@ -66,7 +70,7 @@ def anthropic_to_openai(body):
         msgs.append({"role": m.get("role", "user"), "content": parts})
 
     out = {
-        "model": body.get("model", "default"),
+        "model": UPSTREAM_MODEL or body.get("model", "default"),
         "messages": msgs,
         "max_tokens": body.get("max_tokens", 4096),
     }
@@ -298,6 +302,14 @@ async def passthrough_handler(request):
                                             "message": "invalid x-api-key"}}, status=401)
     tail = request.match_info["tail"]
     body = await request.read()
+    if UPSTREAM_MODEL and request.method == "POST":
+        try:
+            j = json.loads(body or b"{}")
+            if isinstance(j, dict) and "model" in j:
+                j["model"] = UPSTREAM_MODEL
+                body = json.dumps(j).encode()
+        except Exception:
+            pass  # non-JSON or opaque bodies pass through untouched
     async with ClientSession() as session:
         try:
             upstream = await session.request(
@@ -351,8 +363,14 @@ async def health_handler(_):
 
 def build_app():
     app = web.Application(client_max_size=64 * 1024 * 1024)
-    app.router.add_post("/v1/messages", messages_handler)
-    app.router.add_post("/v1/messages/count_tokens", count_tokens_handler)
+    # path-tolerant aliases: clients disagree on the prefix (SDK/Claude Code
+    # append /v1/messages; some desktop shells append /messages; a base_url
+    # ending in /v1 yields /v1/v1/messages). Accept every variant.
+    for p in ("/v1/messages", "/messages", "/v1/v1/messages"):
+        app.router.add_post(p, messages_handler)
+    for p in ("/v1/messages/count_tokens", "/messages/count_tokens",
+              "/v1/v1/messages/count_tokens"):
+        app.router.add_post(p, count_tokens_handler)
     app.router.add_get("/health", health_handler)
     app.router.add_route("*", "/v1/{tail:.*}", passthrough_handler)
     return app
