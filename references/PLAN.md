@@ -1,0 +1,68 @@
+# 部署最完美方案（2026-12 定稿，全部结论有源码/二进制/实测证据）
+
+## 一、已确证事实链
+
+| # | 事实 | 证据 |
+|---|---|---|
+| F1 | 目标模型真身：arch=`qwen4exp`（官方真架构），41 层 / 256 experts / MTP(nextn) / SSM 混合 + lightning indexer + hyper-connections + PLE，ctx 1M | GGUF 头 16MB Range 拉取解析（check_arch.py --finger） |
+| F2 | llama.cpp master **原生支持 qwen4exp**（`LLM_ARCH_QWEN4EXP`）及全套 indexer/hyper-connection/PLE KV | llama-arch.cpp:51,352-398 |
+| F3 | ollama v0.40.22 官方包 libllama.so 含 `qwen4exp` 字符串 → CUDA/Mac **免编译** | 解包 strings 实测（本沙箱） |
+| F4 | ollama-musa（Moores fork）最高 v0.11.7，不含 qwen4exp/qwen3next → MUSA 无现成引擎 | 实机实测 unknown model architecture |
+| F5 | llama.cpp 超参 kv 用 u32 是**标准**（模板按 hparams 字段类型推导），此前"非标准打包"判读作废 | llama-model-loader.cpp GKV<T> |
+| F6 | 元数据补丁 qwen4exp→qwen3next 是死路：0.11.7 也不认识 qwen3next，且该模型含 indexer/PLE 与 qwen3next 非完全同构 | 实机 + kv 全景 |
+| F7 | 主线 llama.cpp 在 MUSA 5.2.0 上编译过、但 llama-server 启动即崩（softmax kernel >48KB dynamic smem 被驱动拒）——**老 master 实测；新 master 未验证** | 实机多轮 |
+| F8 | 无卡模式有 CPU + MUSA SDK（PyTorch-musa 镜像自带）→ **编译零 GPU 费**（有卡计费 ~10 倍） | AutoDL 计价 |
+| F9 | AutoDL 出网仅放行 22/80/443 等；frps bindPort=443 实测通 | 实机 |
+| F10 | GGUF 解析规格（头 `<IIQQ>` 24B、tensor offset 相对数据段）与 ollama manifest 三要点 | lessons.md L3/L17 |
+
+## 二、引擎 × 平台矩阵
+
+| 平台 | 引擎 | qwen4exp | 获取方式 | 备注 |
+|---|---|---|---|---|
+| MUSA S4000 | **llama.cpp master `-DGGML_MUSA=1`** | ✓ | 无卡模式源码编译 | 唯一现役路线；残留 F7 运行期风险需实机首验 |
+| CUDA Linux | **ollama v0.40.22** 官方包 | ✓ 已验证 | 官方 tar.zst 解包即用 | 免编译 |
+| macOS | **ollama darwin v0.40.22** | ✓ 同核 Metal | 官方 tgz | 免编译 |
+| MUSA 保底 | Moores fork 未来版本 | — | 观察 repo releases | 被动选项 |
+
+## 三、执行剧本（下次租卡照此走）
+
+**第 0 步 · 租卡前（本地/沙箱，0 元）**
+```bash
+python3 scripts/remote/check_arch.py --finger <hf-repo-id>   # exit 0=现成引擎 / 3=需编译轨
+```
+判定 exit 3 时先看完本 PLAN 第二节再租卡。**预检不通过，禁止租有卡实例。**
+
+**第 1 步 · 无卡模式（CPU 计费 ~0.1×）**
+1. `deploy.sh ... prepare`：模型 36GB（16 路断点续传）+ 脚本 + `frps.env` 落数据盘
+2. `scripts/remote/build_musa.sh`：SDK 诊断（找 musa_blk.h / SDK 版本）→ cmake GGML_MUSA → llama-server 落盘；失败打印缺头文件的精确路径和 SDK 版本对照
+3. 本地复核：`check_arch.py <gguf>` 应报 ENGINE-LADDER（与 finger 一致）
+
+**第 2 步 · 有卡模式（GPU 计费）**
+1. `ENGINE=llama serve.sh`：llama-server 直连 GGUF（L18 免 manifest 体系）→ claude_proxy :8082 → frp(443) → 双方言冒烟 → state=serving
+2. 若启动崩（F7）：阶梯降级 ctx（serve.sh 已内置 64K→16K 循环 + `-fa off`）；全部日志落盘 logs/；连续崩溃则保留无卡结论，回报 Moores issue + 等新 fork
+
+**第 3 步 · 常驻**：watchdog 自愈（L8）+ `deploy.sh status` 巡检指纹。
+
+## 四、成本护栏（硬规则）
+
+1. 架构预检（第 0 步）不通过 → 不租有卡。
+2. 一切 CPU 可完成的事（下载、编译、补丁、自测）在无卡模式做完。
+3. frp 控制端口 443；平台 6006 映射为兜底。
+4. 状态以 state.json 为准，冒烟在预热完成后（L15）。
+
+## 五、运行时包 v2（跨平台一键、免编译）
+
+```
+runtime/
+  install.sh          # 平台探测: mx-smi→MUSA / nvidia-smi→CUDA / Darwin→Metal
+  manifests/          # 锁定版本+URL: musa.env cuda.env mac.env
+  scripts/            # 全平台共用: claude_proxy.py / import_hardlink.py /
+                      #   check_arch.py / patch_arch.py / serve*.sh / tunnel.sh
+  bin/                # 可选缓存: ollama-linux-amd64 v0.40.22 (1.7GB, 已验证)
+```
+CUDA/Mac：`install.sh` 用缓存或按 manifest URL 拉官方包，解包即用（零编译）。
+MUSA：`install.sh` 拉源码 + 走 build_musa.sh（无卡编译）；脚本与 CUDA/Mac 完全同一套服务栈。
+
+## 六、故障手册
+
+全 18 条实战教训（含 GGUF 解析规格、manifest 三要点、自杀式 pkill、出网端口、GPU 判据链）见 [lessons.md](lessons.md)。

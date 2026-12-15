@@ -4,7 +4,15 @@
 No 36GB copy: the GGUF is renamed into models/blobs/ and a manifest is
 written so ollama exposes it as "qwen4u". Idempotent — existing manifest
 means done. If the GGUF path is gone but a >30GB blob exists, reuses it
-(recover after a partial re-run).
+(recover after a partial re-run or a platform rsync wipe).
+
+Hard-won manifest facts (all verified on a live MUSA box):
+  - manifest dir MUST be  manifests/registry.ollama.ai/library/<name>/<tag>
+    (short-name API requests resolve against registry.ollama.ai, NOT
+    registry.localhost — wrong dir = tags lists fine but generate 404s)
+  - config blob: rootfs.diff_ids MUST be ["sha256:<gguf_sha>"] (a LIST);
+    an empty string is rejected silently and the model never appears
+  - manifest config.size must equal the actual config blob byte length
 """
 import hashlib, json, os, sys, time
 
@@ -12,8 +20,10 @@ GGUF = os.environ.get("GGUF_PATH",
     "/root/autodl-tmp/qwen-deploy/models/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf")
 MODELS_DIR = os.environ.get("OLLAMA_MODELS", "/root/autodl-tmp/qwen-deploy/models")
 NAME = "qwen4u"
+ARCH_HINT = os.environ.get("MODEL_ARCH", "qwen3")   # config.model_family — must be
+                                                    # an arch the engine KNOWS
 blobs = os.path.join(MODELS_DIR, "blobs")
-mani_dir = os.path.join(MODELS_DIR, "manifests", "registry.localhost", "library", NAME)
+mani_dir = os.path.join(MODELS_DIR, "manifests", "registry.ollama.ai", "library", NAME)
 mani_path = os.path.join(mani_dir, "latest")
 os.makedirs(blobs, exist_ok=True)
 os.makedirs(mani_dir, exist_ok=True)
@@ -47,9 +57,9 @@ if not src:
 model_digest = "sha256:" + digest
 model_blob = os.path.join(blobs, "sha256-" + digest)
 
-cfg = {"model_format": "gguf", "model_family": "qwen3", "model_type": "35B",
-       "file_type": "Q4_K_M", "architecture": "qwen3next", "os": "linux",
-       "architecture_runtime": "amd64", "rootfs": {"type": "layers", "diff_ids": ""}}
+cfg = {"model_format": "gguf", "model_family": ARCH_HINT, "model_type": "35B",
+       "file_type": "Q4_K_M", "os": "linux", "architecture_runtime": "amd64",
+       "rootfs": {"type": "layers", "diff_ids": ["sha256:" + digest]}}
 cfg_b = json.dumps(cfg, separators=(",", ":")).encode()
 cfg_hex = hashlib.sha256(cfg_b).hexdigest()
 with open(os.path.join(blobs, "sha256-" + cfg_hex), "wb") as f:

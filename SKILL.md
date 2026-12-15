@@ -1,6 +1,6 @@
 ---
 name: musa-llm-deploy
-description: "One-command deployment of Qwen4-35B-A3B-Uncensored Q4_K_M on Moore Threads MTT S4000 (MUSA) GPU servers from just an SSH account: cardless-mode prep to save money, boot autostart, public OpenAI+Claude compatible API, frp/ssh reverse tunnel when no public IP. Default engine is MooreThreads' official ollama-musa prebuilt (mainline llama.cpp crashes on MUSA 5.2.0). Invoke when user asks to deploy/run Qwen uncensored or any LLM on a rented MUSA/GPU box, wants boot-auto API service, or asks to cut GPU rental cost by preparing in cardless mode."
+description: "One-command deployment of LLMs on Moore Threads MTT S4000 (MUSA), CUDA and macOS GPU servers from just an SSH account: pre-flight model-architecture check BEFORE renting (zero cost), cardless-mode prep, boot autostart, public OpenAI+Claude compatible API, frp/ssh tunnel when no public IP. Engine ladder: stock ollama-musa prebuilt for old archs; llama.cpp-master MUSA compile track (cardless) for qwen4exp/qwen3next; stock ollama >=v0.40 for CUDA/macOS. Invoke when user asks to deploy/run any GGUF LLM on a rented GPU box, wants boot-auto API service, or asks to cut GPU rental cost."
 ---
 
 # musa-llm-deploy · MUSA GPU 一键部署 Qwen4-35B-A3B-Uncensored
@@ -11,13 +11,17 @@ description: "One-command deployment of Qwen4-35B-A3B-Uncensored Q4_K_M on Moore
 - 租的是按时计费 GPU 实例（如 AutoDL/seetacloud + MTT S4000），想**先在无卡模式把一切准备好**（下载 36GB 模型 + 121MB 引擎，全程零编译），切有卡后直接起服务。
 - 机器没有公网 IP：用户会再给一台有公网的服务器做 `ssh -R` 内网穿透，或提供 frp 参数。
 
-## 核心架构决策（为什么是 ollama 而不是 llama.cpp）
+## 引擎矩阵（2026-12 定稿，证据见 references/PLAN.md）
 
-**主线 llama.cpp 在 MUSA 5.2.0 / S4000 上会编译成功但启动即崩**：softmax kernel 申请 >48KB 动态共享内存被 MUSA 驱动拒绝，多轮源码补丁无法根治。因此：
+| 平台 | 引擎 | qwen4exp/qwen3next | 获取 |
+| --- | --- | --- | --- |
+| MUSA S4000 | `ollama-musa v0.11.7`（stock 预编译） | ✗（旧架构 only：qwen2/3/3moe 等） | fetch_ollama.sh / install_runtime.sh |
+| MUSA S4000 | `llama.cpp master -DGGML_MUSA=1`（编译轨） | ✓ 原生支持（含 indexer/PLE 全套 KV） | build_musa.sh，**无卡模式编译（CPU 计费）** |
+| CUDA Linux | `ollama v0.40.22` 官方包 | ✓（libllama.so 已验证含 qwen4exp） | install_runtime.sh，免编译 |
+| macOS | `ollama darwin v0.40.22` | ✓ 同核 Metal | install_runtime.sh，免编译 |
 
-- **默认引擎 = 摩尔线程官方 ollama-musa v0.11.7 预编译包**（121MB，含 musa_v4 runner 全套库，解压即用，已实战验证）。
-- llama.cpp 主线编译路径保留为 `ENGINE=llama` 实验通道，**默认不跑**——无卡阶段花 80 分钟编译一个起不来的二进制是纯浪费。
-- 网关 `claude_proxy.py` 同时讲 OpenAI 和 Anthropic 两种方言，并把任意客户端 model 名改写为引擎注册名 `qwen4u`（客户端发 "claude-sonnet" 也能命中）。
+- 网关 `claude_proxy.py` 同时讲 OpenAI 和 Anthropic 两种方言，并把任意客户端 model 名改写为引擎注册名（客户端发 "claude-sonnet" 也能命中）。
+- 引擎历史坑：主线 llama.cpp 在 MUSA 5.2.0 老版本上启动即崩（softmax >48KB smem）——新 master 未验证，有卡首启务必留日志（serve.sh 已内置 ctx 阶梯降级）。
 
 ## 需要向用户收集的信息
 
@@ -29,8 +33,13 @@ description: "One-command deployment of Qwen4-35B-A3B-Uncensored Q4_K_M on Moore
 ## 操作流（agent 按此执行）
 
 ```bash
-# ① 无卡（或任意）模式：上传脚本并全量准备（模型 36GB 为大头，~40 分钟，零编译）
+# ⓪ 租卡前（本地/沙箱，0 元）：模型架构预检 —— 不通过禁止租有卡实例
+python3 scripts/remote/check_arch.py --finger <hf-repo-id> [file.gguf]
+#   exit 0 = stock 引擎可跑 / exit 3 = 引擎阶梯（看 SKILL 上方矩阵定路线）
+
+# ① 无卡模式：全量准备 + （新架构时）零 GPU 费编译
 bash scripts/deploy.sh <host> <port> <user> <pass> prepare
+bash scripts/deploy.sh <host> <port> <user> <pass> run scripts/remote/build_musa.sh   # 仅 qwen4exp/qwen3next 需要
 
 # ② 用户切有卡模式（或重启开机自动触发）后：
 bash scripts/deploy.sh <host> <port> <user> <pass> serve            # 平台映射模式
@@ -50,24 +59,26 @@ bash scripts/deploy.sh <host> <port> <user> <pass> status           # 随时看�
 - 幂等原则：每步先查产物（文件大小/tar 完整性/二进制存在/pgrep），已完成即跳过；任何脚本可安全重跑。
 - 复用：`pack_runtime.sh` 打包引擎+脚本（约 300MB），新实例解包即用，跳过下载与一切编译。
 
-## 坑清单（全部实战踩过，已固化进脚本）
+## 坑清单（完整 18 条见 references/lessons.md；此处仅最高频 5 条）
 
-1. **主线 llama.cpp MUSA 编译过、运行崩**：S4000 驱动拒 >48KB 动态共享内存（softmax），补丁无效——用官方 ollama-musa 预编译包，别烧 GPU 时间编译主线。
-2. **实例重置 = 新 SSH 端口 = 旧容器指纹**：用旧端口连到的是被回收的无卡旧容器（`/dev/musa*` 为空、mx-smi 无卡），会被误诊为"GPU 损坏"。serve.sh GPU 检查失败时会打印此警示；`status` 命令回显 `hostname/uptime` 指纹，对不上就先核对控制台端口。
-3. **下载完成与否看 tar 完整性，不看字节数**：镜像站返回错误页/416（Range 越界=文件已完整）都会伪装成"卡住"。`delta=0` ≠ 失败；`tar tzf` 通过即完整。fetch_ollama.sh 以此为准并多镜像轮询。
-4. **ssh 一行命令里 `pkill -f` 会自杀**：远端 bash -c 的整条命令串就是进程 cmdline，模式自匹配直接杀掉会话。用 `pkill -x <精确进程名>`（如 `pkill -x curl`、`pkill -x ollama`），或确保模式不在命令串字面出现。
-5. **沙箱/CI 出网受限**：ssh 走 `SSH_PROXY_CMD`（HTTP CONNECT 助手）；下载一律镜像矩阵（模型 hf-mirror.com，github/ghfast.top 前缀，pip 走 sjtu 源）；模型单文件下载用 Content-Range 定权威大小。
-6. **ssh 长任务必须 nohup + 落盘日志 + 轮询 state.json**，部署脚本已这样封装；agent 不要裸跑长命令等 stdout。
-7. 平台隧道模式下公网只映射 6006 一个端口 → proxy 已做 OpenAI 直通，**两种 API 都走 6006**；sshr/frp 模式则直转 8082。
-8. MUSA 不是 CUDA：mx-smi 代替 nvidia-smi，驱动 5.2.0-server；模型是单文件或双分片 GGUF（单文件优先，双分片 `-m` 指向第一个分片）。
-9. **客户端 model 名五花八门**（桌面 Claude 还会拼出 /v1/v1/messages 路径）：网关改写 model → `qwen4u`，路径三变体（/messages、/v1/messages、/v1/v1/messages）全收。
+1. **架构预检必须先于租卡**：`check_arch.py --finger` 只拉 GGUF 头 16MB（HTTP Range），秒判引擎兼容性；u32 超参 kv 是 llama.cpp 标准，勿误判。
+2. **实例重置 = 新 SSH 端口**：连不上先 `status` 看指纹（hostname/uptime），别急着诊断 GPU。
+3. **`/dev/musa*` 缺失 ≠ 无卡**：MUSA 5.2-server 计算走 `/dev/mtgpu.N`；判据链 mx-smi → lspci → 引擎发现。
+4. **ssh 一行命令 `pkill -f` 会自杀**（匹配到自身 cmdline）：用 `pkill -x` 或 `[s]` 括号技巧。
+5. **ollama manifest 三要点**（零拷贝导入）：registry.ollama.ai 目录 / diff_ids 数组 / config.size 精确。或干脆绕开——llama-server 直连 GGUF。
+
+6. **下载完成看 tar 完整性不看字节数**：镜像站错误页/416 伪装成功；`delta=0`≠失败；`tar tzf` 通过即完整。
+7. **沙箱/CI 出网受限**：ssh 走 `SSH_PROXY_CMD`；下载一律镜像矩阵（hf-mirror / ghfast.top / sjtu pip 源）；长任务必须 nohup+落盘日志+轮询 state.json，勿裸跑等 stdout。
+8. 平台隧道模式公网只映射 6006 → 两种 API 都走 6006；sshr/frp 模式直转 8082。MUSA 不是 CUDA：mx-smi 代替 nvidia-smi；GGUF 单文件优先，双分片 `-m` 指向第一分片。
+9. **客户端 model 名五花八门**（桌面 Claude 拼出 /v1/v1/messages 路径）：网关改写 model → 引擎注册名，路径三变体全收。
+10. **出网封非常用端口**：frps 控制端口用 443（7000 会 i/o timeout）；`frps.env` 落数据盘 + `set -a` 传导。
 
 ## 环境变量
 
 | 变量 | 默认 | 作用 |
 | --- | --- | --- |
 | `PROXY_KEY` | 空（不鉴权） | 代理层鉴权，客户端以 `x-api-key` 或 Bearer 携带 |
-| `ENGINE` | ollama | ollama（官方预编译）/ llama（实验，MUSA 5.2.0 已知启动崩） |
+| `ENGINE` | ollama | ollama（stock 预编译）/ llama（llama.cpp master 编译轨，qwen4exp 用） |
 | `OLLAMA_MODEL` | qwen4u | 引擎内注册的模型名（网关改写目标） |
 | `OLLAMA_TGZ_URL` | - | 引擎包自定义下载地址（镜像兜底优先用） |
 | `LLAMA_FALLBACK` | 0 | prepare 阶段改为尝试 llama.cpp 编译（默认不编） |

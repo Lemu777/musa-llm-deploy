@@ -1,6 +1,10 @@
 # musa-llm-deploy
 
-One-command deployment of **Qwen4-35B-A3B-Uncensored (Q4_K_M GGUF)** on Moore Threads **MTT S4000 (MUSA)** GPU servers — from nothing but an SSH account. Boot-autostart, and a **single public endpoint speaking both OpenAI and Anthropic/Claude API dialects**.
+One-command deployment of **Qwen4-35B-A3B-Uncensored (Q4_K_M GGUF)** on Moore Threads **MTT S4000 (MUSA)**, **CUDA** and **macOS** GPU machines — from nothing but an SSH account. Boot-autostart, and a **single public endpoint speaking both OpenAI and Anthropic/Claude API dialects**.
+
+**Start here:** `references/PLAN.md` (engine × platform matrix, execution playbook, cost guardrails) and `references/lessons.md` (18 field-tested lessons). Pre-flight BEFORE renting any GPU: `python3 scripts/remote/check_arch.py --finger <hf-repo>`.
+
+**Cross-platform runtime package:** `bash scripts/install_runtime.sh` auto-detects the platform (MUSA / CUDA / macOS) and installs the matching prebuilt engine from `scripts/manifests/*.env` — zero compile on CUDA/macOS (ollama v0.40.22, qwen4exp verified); MUSA new-arch models take the cardless compile track (`scripts/remote/build_musa.sh`).
 
 ```
 public ──► :6006  claude_proxy ─── /v1/messages (+count_tokens) ── translate ─┐

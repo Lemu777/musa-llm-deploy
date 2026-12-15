@@ -80,17 +80,28 @@ fi
 if [ ! -f "$MODEL_DIR/$SINGLE" ] && [ -f "$SINGLE_SEED" ]; then
     ln -sf "$SINGLE_SEED" "$MODEL_DIR/$SINGLE" && log "linked seed copy -> $MODEL_DIR/$SINGLE"
 fi
-# authoritative size via Content-Range (HEAD on hf-mirror may return an error page)
-remote_cl=$(curl -s --max-time 30 -r 0-0 -o /dev/null -D - "$SINGLE_URL" | tr -d '\r' \
+# authoritative size via Content-Range (needs -L: hf-mirror 302s to CDN;
+# without it the header is missing and the probe returns empty)
+remote_cl=$(curl -sL --max-time 30 -r 0-0 -o /dev/null -D - "$SINGLE_URL" | tr -d '\r' \
     | awk 'BEGIN{IGNORECASE=1} /^content-range/{n=split($2,a,"/"); print a[n]}' | tail -1)
 if [ -f "$MODEL_DIR/$SINGLE" ] && [ -n "$remote_cl" ] \
    && [ "$(stat -Lc%s "$MODEL_DIR/$SINGLE")" = "$remote_cl" ]; then
     log "single-file model complete ($remote_cl bytes) — download skipped"
 elif [ -f "$MODEL_DIR/$SINGLE" ]; then
-    have=$(stat -Lc%s "$MODEL_DIR/$SINGLE"); log "resuming single-file at $have/$remote_cl"
-    curl -fL --retry 10 --retry-delay 5 -C - -o "$MODEL_DIR/$SINGLE" "$SINGLE_URL" \
-        && [ "$(stat -c%s "$MODEL_DIR/$SINGLE")" = "$remote_cl" ] \
-        || { state_set model_ok false; log "FATAL single-file download"; exit 1; }
+    have=$(stat -Lc%s "$MODEL_DIR/$SINGLE"); log "resuming single-file at $have/${remote_cl:-?}"
+    # curl -C - at full size gets 416 (range beyond EOF) — that is SUCCESS, not
+    # failure. Cross-check: Range: <have>- returns 416 only if nothing remains.
+    if ! curl -fL --retry 10 --retry-delay 5 -C - -o "$MODEL_DIR/$SINGLE" "$SINGLE_URL"; then
+        code=$(curl -sL --max-time 60 -r "$have-" -o /dev/null -w '%{http_code}' "$SINGLE_URL" || echo x)
+        if [ "$code" = "416" ] || { [ -n "$remote_cl" ] && [ "$have" = "$remote_cl" ]; }; then
+            log "416 at full size — model already complete ($have bytes)"
+        else
+            state_set model_ok false; log "FATAL single-file download (code=$code)"; exit 1
+        fi
+    fi
+    [ "$(stat -Lc%s "$MODEL_DIR/$SINGLE")" -ge 1000000000 ] \
+        || { state_set model_ok false; log "FATAL model suspiciously small"; exit 1; }
+    log "single-file model verified complete"
 else
     for f in "$SHARD1" "$SHARD2"; do
         log "downloading $f"

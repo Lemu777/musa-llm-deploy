@@ -15,7 +15,7 @@ ROOT=/root/autodl-tmp/qwen-deploy
 LOGS=$ROOT/logs
 STATE=$ROOT/state.json
 MODEL_DIR=$ROOT/models
-[ -f "$ROOT/frps.env" ] && . "$ROOT/frps.env"   # TUNNEL_MODE/PROXY_KEY/FRPS_*
+[ -f "$ROOT/frps.env" ] && { set -a; . "$ROOT/frps.env"; set +a; }   # export tunnel/key vars to child scripts
 MODEL_NAME="${OLLAMA_MODEL:-qwen4u}"
 export PATH="/usr/local/musa/bin:$PATH"
 UPSTREAM=http://127.0.0.1:8081
@@ -42,18 +42,23 @@ PY
 }
 
 # ---- 1. GPU present? --------------------------------------------------------
+# Evidence chain (any one suffices): mx-smi / mthreads-gmi -> lspci vendor ->
+# engine discovery. NOTE: on MUSA 5.2-server driver stacks the compute path is
+# the /dev/mtgpu.N misc device — /dev/musa* ABSENCE is NOT evidence of no GPU.
 mxs=$(mx-smi 2>/dev/null || mthreads-gmi 2>&1 || true)
 if ! echo "$mxs" | grep -qiE "MTT|S[0-9]{3,4}|GPU"; then
-    log "FATAL: no MUSA GPU visible."
-    log "  (a) If the instance was recently RESET/RECREATED: providers assign a"
-    log "      NEW ssh port per incarnation — your session may be hitting the OLD"
-    log "      recycled container. Re-copy the ssh command from the provider"
-    log "      console and verify \`hostname\` changed before blaming hardware."
-    log "  (b) Otherwise switch the instance to carded mode (有卡模式) first."
-    echo "$mxs" | tail -3
-    exit 2
+    if lspci 2>/dev/null | grep -qi "Moore Threads"; then
+        mxs="GPU via PCI: $(lspci | grep -i 'Moore Threads' | head -1 | sed 's/^ *//')"
+    else
+        log "FATAL: no MUSA GPU visible."
+        log "  (a) If the instance was recently RESET/RECREATED: providers assign a"
+        log "      NEW ssh port per incarnation — verify \`hostname\` before blaming hw."
+        log "  (b) Otherwise switch the instance to carded mode (有卡模式) first."
+        echo "$mxs" | tail -3
+        exit 2
+    fi
 fi
-log "GPU ok: $(echo "$mxs" | grep -iE 'MTT|S[0-9]{3,4}' | head -1)"
+log "GPU ok: $mxs"
 
 # ---- 2. engine ---------------------------------------------------------------
 if [ "${ENGINE:-ollama}" = "ollama" ]; then
@@ -71,11 +76,8 @@ else
     [ -f "$SINGLE" ] && SHARD1="$SINGLE"
     state_set engine llama
     if [ ! -x "$BIN" ]; then
-        jobs=$(( $(nproc) > 8 ? 8 : $(nproc) ))
-        log "building llama.cpp with -j$jobs (known to crash at runtime on MUSA 5.2.0)"
-        cmake -S "$SRC" -B "$SRC/build" -DGGML_MUSA=1 -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release \
-            && cmake --build "$SRC/build" --target llama-server -j"$jobs" \
-            || { state_set build_ok false; log "FATAL: build failed"; exit 1; }
+        log "building via build_musa.sh (SDK diagnosis + MUSA backend; run this in cardless mode next time)"
+        bash "$ROOT/scripts/build_musa.sh" || { state_set build_ok false; log "FATAL: build failed (see logs/build.log)"; exit 1; }
         state_set build_ok true
     fi
     wait_health() { # $1=seconds
@@ -139,4 +141,19 @@ state_set phase serving
 state_set proxy_port "$PROXY_PORT"
 state_set tunnel_mode "$MODE"
 log "=== serving === (public endpoint depends on tunnel mode — see tunnel log)"
+
+# ---- 7. self-heal watchdog -----------------------------------------------------
+# Platform-side rsync (disk clone/migration) can wipe models/manifests+blobs while
+# leaving the source GGUF intact. Heal every 60s: restore symlink + re-import.
+nohup bash -c 'while true; do
+  sleep 60
+  pgrep -x ollama >/dev/null || continue
+  curl -sf http://127.0.0.1:8081/api/tags 2>/dev/null | grep -q qwen4u && continue
+  GG="'$ROOT'/models/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf"
+  SRC=/root/autodl-tmp/Qwen4-35B/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf
+  [ -e "$GG" ] || ln -sf "$SRC" "$GG"
+  echo "[heal $(date +%T)] re-importing" >> "'$LOGS'/heal.log"
+  GGUF_PATH="$GG" OLLAMA_MODELS="'$ROOT'/models" python3 "'$ROOT'/scripts/import_hardlink.py" >> "'$LOGS'/heal.log" 2>&1
+done' >/dev/null 2>&1 &
+
 [ "$ok_openai" = 1 ] && [ "$ok_claude" = 1 ]

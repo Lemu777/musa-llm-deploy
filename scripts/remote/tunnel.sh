@@ -58,7 +58,18 @@ sshr)
 
 frp)
     [ -n "${FRPS_ADDR:-}" ] && [ -n "${FRPS_TOKEN:-}" ] || { echo "need FRPS_ADDR + FRPS_TOKEN"; exit 1; }
+    # [L5] provider egress firewalls often allow only common ports (22/80/443).
+    # Default the frps control port to 443; a 7000 default caused a silent
+    # "dial tcp ...:7000 i/o timeout" on a fresh AutoDL machine while 443 worked.
+    SP="${FRPS_PORT:-443}"
     RP="${FRPS_RPORT:-16006}"; LP="${LP:-8082}"
+    # outbound sanity check before blaming frp
+    if ! timeout 6 bash -c "echo > /dev/tcp/$FRPS_ADDR/$SP" 2>/dev/null; then
+        curl -s -m 8 -o /dev/null -w "" https://www.baidu.com 2>/dev/null \
+            && echo "[tunnel] outbound OK but $FRPS_ADDR:$SP blocked — open SG/port or move frps to 443" \
+            || echo "[tunnel] machine egress blocked entirely (no 443) — network-level issue"
+        exit 1
+    fi
     if ! command -v frpc >/dev/null 2>&1; then
         [ -f /etc/network_turbo ] && . /etc/network_turbo
         curl -sfL "${FRPC_URL:-https://ghfast.top/https://github.com/fatedier/frp/releases/download/v0.61.1/frp_0.61.1_linux_amd64.tar.gz}" \
@@ -69,7 +80,7 @@ frp)
     pkill -f "frpc -c $ROOT/frpc.toml" 2>/dev/null; sleep 1
     cat > "$ROOT/frpc.toml" <<EOF
 serverAddr = "$FRPS_ADDR"
-serverPort = ${FRPS_PORT:-7000}
+serverPort = $SP
 auth.token = "$FRPS_TOKEN"
 
 [[proxies]]
@@ -80,11 +91,13 @@ localPort = $LP
 remotePort = $RP
 EOF
     nohup frpc -c "$ROOT/frpc.toml" >>"$LOGS/tunnel.log" 2>&1 &
-    sleep 3
-    pgrep -f "frpc -c" >/dev/null || { echo "[tunnel] frpc failed"; exit 1; }
+    for _ in $(seq 1 10); do
+        grep -q "login to server success" "$LOGS/tunnel.log" 2>/dev/null && break; sleep 2
+    done
+    pgrep -f "frpc -c" >/dev/null || { echo "[tunnel] frpc failed — see tunnel.log"; exit 1; }
     state_set tunnel_mode frp
     state_set public_hint "http://$FRPS_ADDR:$RP"
-    echo "[tunnel] frp up: http://$FRPS_ADDR:$RP"
+    echo "[tunnel] frp up: http://$FRPS_ADDR:$RP (control $SP)"
     ;;
 
 *) echo "unknown tunnel mode: $MODE"; exit 1 ;;
