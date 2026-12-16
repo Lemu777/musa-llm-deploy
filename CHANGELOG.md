@@ -3,6 +3,24 @@
 所有重要改动都会记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v4.0.0] - 2026-12-16
+
+更名 **gpu-llm-deploy**：从 MUSA 专用技能泛化为**多平台设备档案驱动**的一键部署，并内化三个已验证技能的能力（asr-pro / mac-swarm-autopilot / hw-maximizer-skill）。
+
+### 新增 Added
+- **设备档案系统**（`scripts/manifests/devices.json`，~16 profile 单一数据源 + `probe_device.py` 纯函数匹配）：AMD Strix Halo 128G/64G（Nathanw1014 v0.7.5 Vulkan portable 全套：fa on + KV q8_0/q8_0 + parallel 1 QSA 池 + b2048/ub1024 + 7×GGML_VK_* env + MTP n-max 3 + BIOS/GTT/禁 mmap 注记）、Strix Point（gfx1150/1152 外推标注）、NVIDIA 全梯（V100/P40 fa off+KV f16、T4 q8_0/f16、A100/A10/Ada q8_0/q8_0、generic 兜底）、Apple M1（fa off 起步）/M2-M5（fa on + KV q8_0 + iogpu.wired_limit_mb 注记）、MUSA S4000、CPU 兜底。
+- **probe_device.py**：平台探测（mx-smi/nvidia-smi/Darwin/lspci+rocminfo gfx）→ profile 匹配 → `--serve`（bash-sourceable DEV_*）→ `--json` → `--asr`；吸收 hw-maximizer 硬件画像（物理/逻辑核、HT、NUMA、swap、磁盘、cpu/io/mem jobs 建议）。facts+config 落 `~/.cache/gpu-llm-deploy/device.json`。
+- **check_arch.py `--kv-budget`**：KV bytes/tok 公式（2×n_kv×head_dim×layers×bpe，q8_0=1.125B/elem）→ 预算 55% free → 向下取 2 的幂推荐 ctx；256k/1M 可行性先于租卡判定。
+- **serve.sh llama 轨档案化**：probe 预填每档 `ctx:fa:ctk:ctv:spec` + 末档恒安全兜底；`bench_tune` 实测 `tuned.*` 覆盖档案静态值；`-fa` 改传 on/off（修 v3.1 传 1/0 的隐患）；DEV_TARGS/DEV_EXTRA 注入。
+- **内化 asr-pro**：`asr_transcribe.py`（矩阵选型 GPU≥20G large-v3 fp16 beam5 → … → CPU base；ctranslate2 仅 CUDA，Metal/HIP 统一内存回落 CPU 轨；VAD 恒 on；zh 注入标点 prompt；txt/srt/json + RTF 实测）+ `install_asr.sh`（pip cuDNN9/cuBLAS12 + LD_LIBRARY_PATH 入 bashrc）。
+- **内化 mac-swarm-autopilot**：`swarm_batch.py`（tasks.jsonl → 并发打本地 llama-server，幂等跳过 + 失败重试 2 + results.jsonl；并发默认取设备档案 parallel）。
+- **内化 hw-maximizer-skill**：`bench_ladder.py`（内置基准校准 + `--cmd {n}` 真实负载强扩展；效率 <75% 判过饱和 → `saturation_jobs`）；probe 画像字段。
+- **`pack_assets.sh` 分卷托管**：2G 分卷 split + sha256 清单 + join 校验合并解包（权重/运行时/编译产物走 GitHub Release 直链）。
+- **测试**：`tests/test_probe_device.py` 18 例（16 平台匹配 / ASR 矩阵 / ladder 安全兜底档 / serve_lines bash 安全 / KV 预算数学 / 档案结构不变量）；全套 **34 passed**。
+
+### 变更 Changed
+- SKILL.md `name: gpu-llm-deploy`，全文重写（设备档案系统为第 ⓪ 节）；README 同步更名与 v4 章节。
+
 ## [v3.1.0] - 2026-12-16
 
 性能极致化（借鉴 [Strata](https://github.com/Niko1221/Strata)，MIT）：**上下文与并发拉满 + 原生 MTP 自投机**。

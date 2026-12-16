@@ -199,6 +199,30 @@ def verdict(arch, layout):
     return 3
 
 
+def kv_bytes_per_tok(kvs, arch, kv_bits=16):
+    """KV cache bytes per token = 2(K+V) * n_kv_heads * head_dim * n_layers
+    * bytes/elem. q8_0 = 32 elems in 36 bytes -> 1.125 B/elem.
+    Hybrid models (qwen3next linear-attn layers) over-count via block_count:
+    conservative = smaller recommended ctx (safe direction). Returns None when
+    the GGUF lacks the needed hparams."""
+    def u(k):
+        return uval(kvs.get(f"{arch}.{k}", b""))
+    n_layers, n_kv, head_dim = u("block_count"), u("head_count_kv"), u("key_length")
+    if not (n_layers and n_kv and head_dim):
+        return None
+    bpe = {16: 2.0, 8: 1.125}.get(kv_bits, 2.0)
+    return 2 * n_kv * head_dim * n_layers * bpe
+
+
+def recommend_ctx(free_gb, bpt):
+    """floor-to-pow2 ctx that fits the KV budget (55% of free memory for KV,
+    the rest covers weights + compute buffers)."""
+    budget = free_gb * 0.55 * 2**30
+    ctx = int(budget // bpt)
+    p2 = 1 << (ctx.bit_length() - 1)
+    return max(p2, 1024)
+
+
 def main():
     # --has-mtp: exit 0 iff the GGUF embeds a NextN/MTP draft head (native
     # self-speculative decoding, no separate draft model needed).
@@ -210,6 +234,28 @@ def main():
         print(f"mtp={'yes' if n else 'no'}  nextn_tensors={n}  "
               f"nextn_predict_layers={layers}  arch={arch}")
         sys.exit(0 if n else 4)
+    # --kv-budget <free_gb> [file]: max ctx the KV cache can afford (v4).
+    if len(sys.argv) > 2 and sys.argv[1] == "--kv-budget":
+        free_gb = float(sys.argv[2])
+        if len(sys.argv) < 4:
+            sys.exit("usage: check_arch.py --kv-budget <free_gb> <file.gguf | hf-repo>")
+        if sys.argv[3].endswith(".gguf"):
+            kvs, _, _ = read_kvs(sys.argv[3])
+        else:
+            kvs, _, _ = finger(sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
+        arch = kvs.get("general.architecture", b"?").decode()
+        b16 = kv_bytes_per_tok(kvs, arch, 16)
+        b8 = kv_bytes_per_tok(kvs, arch, 8)
+        print(f"arch={arch}  free={free_gb}G  kv_budget={round(free_gb*0.55, 1)}G")
+        if not b16:
+            print("verdict   : hparams missing (head_count_kv/key_length) - cannot budget")
+            sys.exit(4)
+        c16, c8 = recommend_ctx(free_gb, b16), recommend_ctx(free_gb, b8)
+        print(f"kv f16    : {round(b16/1024, 1)} KB/tok -> max ctx {c16}")
+        print(f"kv q8_0   : {round(b8/1024, 1)} KB/tok -> max ctx {c8}"
+              + ("  (recommended)" if c8 > c16 else ""))
+        print("note      : hybrid/full-attn-layer models over-count (conservative)")
+        sys.exit(0)
     if len(sys.argv) > 2 and sys.argv[1] == "--finger":
         kvs, names, partial = finger(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     else:

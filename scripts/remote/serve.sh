@@ -100,29 +100,54 @@ else
     }
     if ! wait_health 5; then
         pkill -f llama-server 2>/dev/null; sleep 2
-        # v3.1 perf ladder (Strata-inspired: auto-tune + KV-quant + native MTP).
-        # Rungs are ctx:fa:ctk:ctv:spec; each failure degrades one notch:
-        #   fa on can hit the >48KB smem driver crash, V-quant needs fa,
-        #   K-quant alone is safe (halves KV -> ~2x context at equal VRAM),
-        #   MTP uses the model's OWN nextn head (--spec-type draft-mtp).
-        T_FA=$(state_get tuned.fa 1); T_CTK=$(state_get tuned.ctk q8_0); T_CTV=$(state_get tuned.ctv f16)
+        # v4 device-profile ladder (devices.json via probe_device.py):
+        # per-platform optimal fa/KV/parallel/batch/threads prefilled from
+        # the matched profile; bench_tune measured tuned.* overrides the
+        # static profile on every rung. Rungs are ctx:fa:ctk:ctv:spec; each
+        # failure degrades one notch; the last rung is always the safe
+        # fallback (fa off, KV f16, no MTP).
+        DEV_FA=""; DEV_CTK=""; DEV_CTV=""; DEV_PARALLEL=""; DEV_LADDER=""
+        DEV_BARGS=""; DEV_TARGS=""; DEV_EXTRA=""; DEV_MTP=1
+        PROBE="$ROOT/scripts/remote/probe_device.py"
+        if [ -f "$PROBE" ] \
+           && DEVOUT=$(python3 "$PROBE" --serve 2>>"$LOGS/probe.log") \
+           && [ -n "$DEVOUT" ]; then
+            eval "$DEVOUT"
+            log "device profile: ${DEV_PROFILE:-none} (devices.json)"
+        else
+            log "device probe unavailable - using MUSA defaults"
+        fi
+        T_FA=$(state_get tuned.fa ""); T_CTK=$(state_get tuned.ctk "")
+        T_CTV=$(state_get tuned.ctv "")
         T_B=$(state_get tuned.b "");  T_UB=$(state_get tuned.ub "")
-        BARGS=""; [ -n "$T_B" ] && [ -n "$T_UB" ] && BARGS="-b $T_B -ub $T_UB"
+        BARGS="${DEV_BARGS:-}"; [ -n "$T_B" ] && [ -n "$T_UB" ] \
+            && BARGS="-b $T_B -ub $T_UB"
         SARGS=""
-        if [ "${MTP:-1}" = 1 ] \
+        if [ "${MTP:-${DEV_MTP:-1}}" = 1 ] \
            && CHKA=$(ls "$ROOT/scripts/check_arch.py" "$ROOT/scripts/remote/check_arch.py" 2>/dev/null | head -1) \
            && python3 "$CHKA" --has-mtp "$SHARD1" >/dev/null 2>&1; then
             SARGS="--spec-type draft-mtp"; state_set mtp on
         fi
-        PAR="${LLAMA_PARALLEL:-4}"
-        LADDER="${LLAMA_CTX_MAX:-262144}:${T_FA}:${T_CTK}:${T_CTV}:1 131072:0:q8_0:f16:1 131072:0:f16:f16:0 65536:0:f16:f16:0 32768:0:f16:f16:0 16384:0:f16:f16:0"
+        PAR="${LLAMA_PARALLEL:-${DEV_PARALLEL:-4}}"
+        LADDER="${DEV_LADDER:-262144:1:q8_0:f16:1 131072:0:q8_0:f16:1 131072:0:f16:f16:0 65536:0:f16:f16:0 32768:0:f16:f16:0 16384:0:f16:f16:0}"
+        if [ -n "$T_FA" ] || [ -n "$T_CTK" ]; then
+            NEWL=""
+            for rung in $LADDER; do
+                IFS=':' read -r ctx fa ctk ctv spec <<<"$rung"
+                NEWL+="${ctx}:${T_FA:-$fa}:${T_CTK:-$ctk}:${T_CTV:-$ctv}:${spec} "
+            done
+            LADDER="${NEWL% }"
+            log "tuned.* (bench_tune) overrides profile on all rungs"
+        fi
         started=""
+        XARGS="${DEV_EXTRA:--ngl 999}"
         for rung in $LADDER; do
             IFS=':' read -r ctx fa ctk ctv spec <<<"$rung"
+            faflag=on; [ "$fa" = 0 ] && faflag=off
             sp=""; [ "$spec" = 1 ] && sp="$SARGS"
-            log "llama-server rung ctx=$ctx fa=$fa ctk=$ctk ctv=$ctv spec=$spec parallel=$PAR"
-            nohup "$BIN" -m "$SHARD1" -c "$ctx" -ngl 999 --parallel "$PAR" $BARGS \
-                  -fa "$fa" -ctk "$ctk" -ctv "$ctv" $sp \
+            log "llama-server rung ctx=$ctx fa=$faflag ctk=$ctk ctv=$ctv spec=$spec parallel=$PAR"
+            nohup "$BIN" -m "$SHARD1" -c "$ctx" --parallel "$PAR" $BARGS \
+                  -fa "$faflag" -ctk "$ctk" -ctv "$ctv" $sp $DEV_TARGS $XARGS \
                   --host 0.0.0.0 --port 8081 \
                   ${LLAMA_API_KEY:+--api-key "$LLAMA_API_KEY"} \
                   >>"$LOGS/llama-server.log" 2>&1 &

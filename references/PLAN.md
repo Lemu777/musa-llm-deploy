@@ -79,3 +79,22 @@ MUSA：`install.sh` 拉源码 + 走 build_musa.sh（无卡编译）；脚本与 
 | fork 本体复用 | `STRATA=1 build_musa.sh` 实验轨：CUDA API 面机械 musify → 编译 → 失败自动回退主线 | **未实测**（沙箱无 MUSA SDK/GPU） |
 
 启动阶梯：`ctx:fa:ctk:ctv:spec` 六档 262144→16384，失败逐档降级；并发 `--parallel ${LLAMA_PARALLEL:-4}`（槽均分总 ctx）。
+
+## 八、设备档案系统（v4）
+
+单一数据源 `scripts/manifests/devices.json`（~16 profile）+ `probe_device.py` 纯函数匹配。勘察来源与关键结论：
+
+- **Strix Halo (AI Max+ 395, gfx1151)**：[Nathanw1014/strix-halo-llamacpp](https://github.com/Nathanw1014/strix-halo-llamacpp) v0.7.5 Vulkan portable（QSA indexer 池缓存修复 pp+49%/tg+16%）；KV q8_0/q8_0 必需（f16 掉到 70t/s）；`--parallel 1`（QSA 池单槽上游 bug，非 qwen4exp 可 4）；7×GGML_VK_* env；MTP n-max 3 (+33% decode)；BIOS UMA 512MB 靠 GTT、禁 mmap；HIP 轨 qwen4exp KV 必须 f16（q8_0 GGML_ASSERT crash）。
+- **Strix Point (gfx1150/1152, 890M)**：无直接社区配置，同构外推 gfx1151（档案 notes 标注，首跑 llama-bench 校准）。
+- **NVIDIA**：FA2 无 Volta/Pascal 内核 → V100(SM70)/P40(SM61) fa off + KV f16 only；T4(SM75) fa on 无 bf16；A100/A10/Ada(L4/L40S) fa on + KV q8_0/q8_0；llama.cpp KV 上限 q8_0（fp8 是 vLLM 特性）；P40 需 persistence mode。
+- **Apple M**：GPU 上限=recommendedMaxWorkingSetSize≈75% RAM（sysctl iogpu.wired_limit_mb 可提）；fa M2+ 稳定 on、M1 off 起步；KV q8_0 推荐；带宽 M1 68→M5 Max ~410 GB/s；Ollama≥0.40 MLX 后端最速（GGUF 轨仍 llama.cpp）。
+- **KV 公式**：bytes/tok = 2×n_kv_heads×head_dim×n_layers×bpe（q8_0 bpe=1.125）；qwen3-32B q8_0 131KB/tok → 256k≈33GB、1M≈131GB（仅 ≥96G 预算+小模型可达 1M）；`--kv-budget` 按 55% free 取 2 的幂向下。
+- **多槽注意**：`--parallel N` 把 KV 切 N 份，档案 ladder 按单槽预算。
+
+### 内化溯源
+
+| 能力 | 源 | 抽象方式 |
+|---|---|---|
+| ASR 矩阵 | [Lemu777/asr-pro](https://github.com/Lemu777/asr-pro)（gather/decide 纯函数、决策矩阵、zh prompt、RTF） | `asr_transcribe.py` + probe `decide_asr`（GPU 轨限定 backend=cuda） |
+| 蜂群批处理 | mac-swarm-autopilot swarm.py | `swarm_batch.py`，并发=档案 parallel |
+| 饱和点/画像 | [Lemu777/hw-maximizer-skill](https://github.com/Lemu777/hw-maximizer-skill)（阶梯加压、效率<75% 判过饱和、瓶颈五分类） | `bench_ladder.py` + probe 画像字段（物理/逻辑核/HT/NUMA/swap/磁盘/jobs） |

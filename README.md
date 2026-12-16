@@ -1,10 +1,16 @@
-# musa-llm-deploy
+# gpu-llm-deploy (formerly musa-llm-deploy)
 
-One-command deployment of **Qwen4-35B-A3B-Uncensored (Q4_K_M GGUF)** on Moore Threads **MTT S4000 (MUSA)**, **CUDA** and **macOS** GPU machines — from nothing but an SSH account. Boot-autostart, and a **single public endpoint speaking both OpenAI and Anthropic/Claude API dialects**.
+One-command deployment of GGUF LLMs on **any** GPU host — AMD Strix Halo/Point (AI Max), NVIDIA Tesla/GeForce (V100 / P40 / T4 / A10 / A100 / L4 / L40S / RTX), Apple M-series (Metal), Moore Threads MTT S4000 (MUSA), or plain CPU — from nothing but an SSH account. **Device profiles** (v4) prefill the community-optimal config per device; boot-autostart; a **single public endpoint speaking both OpenAI and Anthropic/Claude API dialects**. Optional absorbed capabilities: local ASR transcription, swarm batch prompting, saturation benchmarking, split-volume asset hosting.
 
-**Start here:** `references/PLAN.md` (engine × platform matrix, execution playbook, cost guardrails) and `references/lessons.md` (18 field-tested lessons). Pre-flight BEFORE renting any GPU: `python3 scripts/remote/check_arch.py --finger <hf-repo>`.
+**Start here:** `references/PLAN.md` (engine × platform matrix, execution playbook, cost guardrails) and `references/lessons.md` (18 field-tested lessons). Pre-flight BEFORE renting any GPU:
 
-**Cross-platform runtime package:** `bash scripts/install_runtime.sh` auto-detects the platform (MUSA / CUDA / macOS) and installs the matching prebuilt engine — each component fetched via a 3-source ladder (local cache → this repo's **v3.0.0 Release assets** → official upstream → ghfast.top fallback), every source rejected unless its **sha256 matches the final artifact** (see `scripts/manifests/*.env`). Zero compile on CUDA/macOS (ollama v0.40.22, qwen4exp verified); MUSA new-arch models take the cardless compile track (`scripts/remote/build_musa.sh`).
+```bash
+python3 scripts/remote/check_arch.py --finger <hf-repo>                 # engine compatibility, 16MB fetch
+python3 scripts/remote/check_arch.py --kv-budget <free_gb> <hf-repo>    # max affordable ctx (256k? 1M?)
+python3 scripts/remote/probe_device.py                                  # this machine -> profile -> config
+```
+
+**Device profiles** (`scripts/manifests/devices.json`, ~16 entries — the single source of truth): per-device community-optimal fa / KV-quant / MTP / parallel / batch / threads / Vulkan env, e.g. Strix Halo 128G runs `fa on + KV q8_0/q8_0 + parallel 1 (QSA pool) + b2048/ub1024 + 7× GGML_VK_*`, V100/P40 stay `fa off + KV f16` (no Volta/Pascal FA2 kernels), Apple M1 starts `fa off`, Apple M2-M5 `fa on + KV q8_0`. Match order is curated; unknown hardware falls back to safe generic profiles. The MUSA deploy line and `scripts/manifests/*.env` runtime hosting (3-source sha256 ladder: local cache → this repo's **Release assets** → official upstream → ghfast.top) carry over unchanged from v3.
 
 ```
 public ──► :6006  claude_proxy ─── /v1/messages (+count_tokens) ── translate ─┐
@@ -28,9 +34,18 @@ Rented MUSA boxes (e.g. AutoDL/seetacloud + MTT S4000) bill per hour **only when
 
 Mainline llama.cpp **compiles fine on MUSA 5.2.0 but its server crashes at startup**: the softmax kernel requests >48KB of dynamic shared memory, which the S4000 driver rejects. Patching it is a rabbit hole. MooreThreads ships an official patched runtime instead — `ollama-musa v0.11.7`, a 121MB tarball with the full `musa_v4` runner, verified in production on this exact image. The legacy `ENGINE=llama` path is kept for experiments only (`LLAMA_FALLBACK=1` in prepare skips the wasted cardless build).
 
-## Performance (v3.1, Strata-inspired)
+## Performance (v3.1 ladder × v4 device profiles)
 
-The `ENGINE=llama` track starts through a **degrading perf ladder**: 256K context first, KV cache K-quantized to q8_0 (half the KV VRAM ≈ ~2x context per GiB on this 1M-ctx model), native MTP self-speculation via `--spec-type draft-mtp` when the GGUF embeds a NextN head (`check_arch.py --has-mtp`), `--parallel 4` slots. Every startup failure drops one rung (fa on → off, q8_0 → f16, ctx halved) — it never hard-fails. One-shot on-card tuning: `bash scripts/bench_tune.sh` scans fa × KV-quant × batch with llama-bench and writes the winner to `state.json tuned.*`, adopted automatically on next start. `build_musa.sh STRATA=1` is an experimental track (Strata fork's CUDA kernels mechanically musified; unverified, auto-falls-back to mainline).
+The `ENGINE=llama` track starts through a **degrading perf ladder**: rungs are prefilled from the matched **device profile** (`probe_device.py --serve` → `DEV_LADDER`, `DEV_PARALLEL`, batch/threads/Vulkan-env), each rung is `ctx:fa:ctk:ctv:spec`, and the final rung is always the safe fallback (fa off, KV f16, no MTP) — it never hard-fails. `bench_tune.sh` scans fa × KV-quant × batch with llama-bench; its measured `tuned.*` overrides the static profile on every rung. `check_arch.py --kv-budget` answers "can this box hold 256k/1M context" before any money is spent.
+
+### Absorbed capabilities (v4)
+
+| Capability | From | Command |
+| --- | --- | --- |
+| Local ASR transcription (txt/srt/json + measured RTF, zh initial-prompt, VAD on, CPU-first-class) | [asr-pro](https://github.com/Lemu777/asr-pro) | `bash scripts/install_asr.sh && python3 scripts/remote/asr_transcribe.py <audio...> --lang zh` |
+| Swarm batch prompting (idempotent, retry, concurrency = profile slots) | mac-swarm-autopilot | `python3 scripts/remote/swarm_batch.py --tasks tasks.jsonl --results results/` |
+| Saturation-point benchmark (efficiency <75% = oversubscribed) | [hw-maximizer-skill](https://github.com/Lemu777/hw-maximizer-skill) | `python3 scripts/remote/bench_ladder.py [--cmd "... {n}" --max 8]` |
+| Split-volume asset hosting (2G volumes + sha256 manifest, GitHub Release) | v4 | `bash scripts/pack_assets.sh pack <dir> <prefix>` / `join` |
 
 Everything is **idempotent and resumable**, tracked in `state.json` (`building → prepared → ready → serving`): kill it, reboot it, re-run it — finished steps are skipped.
 
