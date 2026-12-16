@@ -123,7 +123,7 @@ def upload_asset(rid, name, path, token):
             ["curl", "-sS", "-X", "POST", url,
              "-H", f"Authorization: Bearer {token}",
              "-H", "Content-Type: application/octet-stream",
-             "--data-binary", f"@{path}", "-o", "/dev/null",
+             "--upload-file", str(path), "-o", "/dev/null",
              "-w", "%{http_code}", "--max-time", "7200"],
             capture_output=True, text=True)
         code = out.stdout.strip()
