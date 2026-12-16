@@ -94,13 +94,19 @@ def gh_request(url, token, method="GET", data=None, ctype=None):
 
 
 def list_assets(tag, token):
+    """Page through the release's assets endpoint. (The tags/{tag} endpoint
+    ignores page/per_page and returns the same array every time, so asset
+    counts >=100 would loop forever.)"""
+    rid = release_id(tag, token)
     names, page = set(), 1
     while True:
-        url = (f"https://api.github.com/repos/{REPO}/releases/tags/{tag}"
+        url = (f"https://api.github.com/repos/{REPO}/releases/{rid}/assets"
                f"?per_page=100&page={page}")
-        rel = gh_request(url, token)
-        names |= {a["name"] for a in rel.get("assets", [])}
-        if len(rel.get("assets", [])) < 100:
+        assets = gh_request(url, token)
+        if not isinstance(assets, list) or not assets:
+            return names
+        names |= {a["name"] for a in assets}
+        if len(assets) < 100:
             return names
         page += 1
 
