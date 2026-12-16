@@ -168,7 +168,11 @@
       ],
       "deploy": "Cosmos-Predict2-2B base; qwen_3_06b_base = text encoder, qwen_image_vae = VAE; Base/Aesthetic/Turbo variants (Turbo: CFG 1, 8-12 steps; Base: 30-50 steps, CFG 4-5); 512^2-1536^2; er_sde default sampler",
       "license": "see upstream",
-      "notes": "small-files.zip has workflows/schemas"
+      "notes": "small-files.zip has workflows/schemas",
+      "gh": {
+        "tag": "packs",
+        "prefix": "Anima__"
+      }
     },
     {
       "id": "NoobAI",
