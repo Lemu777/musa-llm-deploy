@@ -141,7 +141,11 @@
       ],
       "deploy": "GGUF track (sd.cpp / ComfyUI GGUF nodes); mmproj alongside main weights",
       "license": "uncensored turbo merge; see upstream",
-      "notes": ""
+      "notes": "",
+      "gh": {
+        "tag": "packs",
+        "prefix": "Qwen-image__"
+      }
     },
     {
       "id": "Anima",
