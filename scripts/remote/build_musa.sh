@@ -12,6 +12,31 @@ LOGS=$ROOT/logs; mkdir -p "$LOGS"
 exec >>"$LOGS/build.log" 2>&1
 if [ -x "$BIN" ]; then echo "[build] already built: $BIN"; exit 0; fi
 
+# --- STRATA=1 experimental track (v3.1) ---------------------------------------
+# Niko1221/Strata (MIT) is a llama.cpp deep fork whose GPU stack is written
+# against raw CUDA; there is NO MUSA backend upstream. This track musifies the
+# CUDA surface (mechanical API rename) and attempts a build. UNVERIFIED: the
+# sandbox has no MUSA SDK/GPU — any failure falls back to the mainline
+# llama.cpp track below (strata-musify/build logs stay in $LOGS).
+if [ "${STRATA:-0}" = "1" ]; then
+    SST=$ROOT/strata
+    [ -d "$SST/.git" ] || git clone --depth 1 https://github.com/Niko1221/Strata "$SST" \
+        || echo "[build] strata clone failed — will fall back to mainline"
+    if [ -d "$SST/.git" ]; then
+        echo "[build] STRATA=1 experimental: musify CUDA->MUSA + build"
+        find "$SST/src" "$SST/third_party" \( -name '*.cu' -o -name '*.cpp' -o -name '*.h' \) 2>/dev/null | while read -r f; do
+            sed -i -E 's/#include <cuda_(runtime|fp16|bf16)\.h>/#include <musa_\1.h>/g;
+                       s/\bcuda(Error_t|Malloc|Free|Memcpy|Memset|DeviceProp|SetDevice|GetDevice|Stream_t|StreamCreate|StreamSynchronize|LaunchKernel|GetLastError|GetErrorString|DeviceSynchronize|Success|MemGetInfo|HostAlloc|HostFree)\b/musa\1/g' "$f" || true
+        done
+        sjobs=$(nproc); [ "$sjobs" -gt 8 ] && sjobs=8
+        if cmake -S "$SST" -B "$SST/build" -DCMAKE_BUILD_TYPE=Release \
+           && cmake --build "$SST/build" --target llama-server -j"$sjobs"; then
+            echo "[build] STRATA track OK (still UNVERIFIED on real MUSA hw)"; exit 0
+        fi
+        echo "[build] STRATA track failed — falling back to mainline llama.cpp"
+    fi
+fi
+
 # --- SDK diagnosis (the historical breakage) ---------------------------------
 MUSA_HOME=${MUSA_HOME:-/usr/local/musa}
 [ -d "$MUSA_HOME" ] || { echo "FATAL: no $MUSA_HOME — is this the MUSA image?"; exit 1; }

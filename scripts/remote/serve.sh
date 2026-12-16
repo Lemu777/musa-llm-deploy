@@ -41,6 +41,16 @@ json.dump(d, open(p, "w"), indent=1)
 PY
 }
 
+state_get() { # <key> <default> — read tuned.* etc.
+    python3 - "$STATE" "$1" "$2" <<'PY'
+import json, os, sys
+p, k, d = sys.argv[1:4]
+try: v = json.load(open(p)).get(k, d)
+except Exception: v = d
+print(d if v in ("", None) else v)
+PY
+}
+
 # ---- 1. GPU present? --------------------------------------------------------
 # Evidence chain (any one suffices): mx-smi / mthreads-gmi -> lspci vendor ->
 # engine discovery. NOTE: on MUSA 5.2-server driver stacks the compute path is
@@ -90,18 +100,37 @@ else
     }
     if ! wait_health 5; then
         pkill -f llama-server 2>/dev/null; sleep 2
+        # v3.1 perf ladder (Strata-inspired: auto-tune + KV-quant + native MTP).
+        # Rungs are ctx:fa:ctk:ctv:spec; each failure degrades one notch:
+        #   fa on can hit the >48KB smem driver crash, V-quant needs fa,
+        #   K-quant alone is safe (halves KV -> ~2x context at equal VRAM),
+        #   MTP uses the model's OWN nextn head (--spec-type draft-mtp).
+        T_FA=$(state_get tuned.fa 1); T_CTK=$(state_get tuned.ctk q8_0); T_CTV=$(state_get tuned.ctv f16)
+        T_B=$(state_get tuned.b "");  T_UB=$(state_get tuned.ub "")
+        BARGS=""; [ -n "$T_B" ] && [ -n "$T_UB" ] && BARGS="-b $T_B -ub $T_UB"
+        SARGS=""
+        if [ "${MTP:-1}" = 1 ] \
+           && CHKA=$(ls "$ROOT/scripts/check_arch.py" "$ROOT/scripts/remote/check_arch.py" 2>/dev/null | head -1) \
+           && python3 "$CHKA" --has-mtp "$SHARD1" >/dev/null 2>&1; then
+            SARGS="--spec-type draft-mtp"; state_set mtp on
+        fi
+        PAR="${LLAMA_PARALLEL:-4}"
+        LADDER="${LLAMA_CTX_MAX:-262144}:${T_FA}:${T_CTK}:${T_CTV}:1 131072:0:q8_0:f16:1 131072:0:f16:f16:0 65536:0:f16:f16:0 32768:0:f16:f16:0 16384:0:f16:f16:0"
         started=""
-        for ctx in 65536 49152 32768 16384; do
-            log "starting llama-server ctx=$ctx"
-            nohup "$BIN" -m "$SHARD1" -c "$ctx" -ngl 999 --parallel 4 \
-                  --host 0.0.0.0 --port 8081 -fa off \
+        for rung in $LADDER; do
+            IFS=':' read -r ctx fa ctk ctv spec <<<"$rung"
+            sp=""; [ "$spec" = 1 ] && sp="$SARGS"
+            log "llama-server rung ctx=$ctx fa=$fa ctk=$ctk ctv=$ctv spec=$spec parallel=$PAR"
+            nohup "$BIN" -m "$SHARD1" -c "$ctx" -ngl 999 --parallel "$PAR" $BARGS \
+                  -fa "$fa" -ctk "$ctk" -ctv "$ctv" $sp \
+                  --host 0.0.0.0 --port 8081 \
                   ${LLAMA_API_KEY:+--api-key "$LLAMA_API_KEY"} \
                   >>"$LOGS/llama-server.log" 2>&1 &
             if wait_health 240; then started=$ctx; break; fi
-            log "ctx=$ctx failed — degrading"
+            log "rung ctx=$ctx failed — degrading"
             pkill -f llama-server 2>/dev/null; sleep 3
         done
-        [ -n "$started" ] || { log "FATAL: llama-server failed at every ctx size"; state_set phase ready; exit 1; }
+        [ -n "$started" ] || { log "FATAL: llama-server failed at every rung"; state_set phase ready; exit 1; }
         log "llama-server up, ctx=$started"
         state_set ctx "$started"
     else

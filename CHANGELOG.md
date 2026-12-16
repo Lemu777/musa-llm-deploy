@@ -3,6 +3,21 @@
 所有重要改动都会记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v3.1.0] - 2026-12-16
+
+性能极致化（借鉴 [Strata](https://github.com/Niko1221/Strata)，MIT）：**上下文与并发拉满 + 原生 MTP 自投机**。
+
+### 新增 Added
+- **bench_tune.sh 自动调优**（借鉴 Strata automatic tuning）：有卡模式用 llama-bench 扫 `fa × KV量化 × batch` 矩阵，tg 优先/pp 次优自动选优，写入 `state.json tuned.*`；serve.sh 下次启动自动采纳。
+- **KV 量化阶梯**（借鉴 Strata KV-quant）：默认 `-ctk q8_0`（KV 显存减半 ≈ 同显存翻倍上下文，1M-ctx 模型收益最大）；V 量化仅在 fa=on 尝试。
+- **原生 MTP 自投机**：GGUF 内嵌 NextN 头（`blk.*.nextn.*`）时自动加 `--spec-type draft-mtp`（用模型自身 draft 头，无需单独 draft 模型）；`check_arch.py --has-mtp` 预检（exit 0/4）。
+- **启动阶梯重构**：`262144→131072→65536→32768→16384` 六档，每档 `(ctx, fa, ctk, ctv, spec)` 失败降一档，永不硬失败；`LLAMA_CTX_MAX` / `LLAMA_PARALLEL`（默认 4 路并发）/ `MTP=0` 可调。
+- **build_musa.sh `STRATA=1` 实验分支**：clone Strata fork → CUDA API 面机械 musify → 尝试编译；任何失败自动回退主线 llama.cpp 轨，日志落盘（沙箱无 MUSA SDK/GPU，**未实测**）。
+
+### 验证 Verified
+- `pytest tests/` **18 passed**（新增 --has-mtp 合成 GGUF 三例 + tune_pick 多段 CSV 选优两例）；`bash -n` / `py_compile` 全绿。
+- 真卡 perf 数字待上机跑 `bench_tune.sh` 采集（沙箱无法实测 MUSA 推理）。
+
 ## [v3.0.0] - 2026-12-16
 
 稳定性与靠谱性强化版：**下载完整性成为硬门禁**，全部运行时组件托管到本 Release——离线机器 / 镜像全挂时依然可装。

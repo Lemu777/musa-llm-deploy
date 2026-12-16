@@ -21,6 +21,12 @@ description: "One-command deployment of LLMs on Moore Threads MTT S4000 (MUSA), 
 | macOS | `ollama darwin v0.40.22` | ✓ 同核 Metal | install_runtime.sh，免编译 |
 
 - 网关 `claude_proxy.py` 同时讲 OpenAI 和 Anthropic 两种方言，并把任意客户端 model 名改写为引擎注册名（客户端发 "claude-sonnet" 也能命中）。
+
+## 性能极致化（v3.1，借鉴 Strata）
+- llama.cpp 编译轨启动自动走**阶梯**：ctx 262144 起步、KV K-量化 q8_0（KV 显存减半 → 同显存约翻倍上下文）、GGUF 自带 NextN 头时自动 MTP 自投机（`--spec-type draft-mtp`）、`--parallel 4` 并发槽；任一档启动失败自动降档（fa on→off、q8_0→f16、ctx 减半），永不硬失败。`LLAMA_CTX_MAX` / `LLAMA_PARALLEL` / `MTP=0` 可调。
+- 有卡一键调优：`bash scripts/bench_tune.sh`（llama-bench 扫 fa×KV量化×batch，tg 优先选优）→ 写 `state.json tuned.*` → 重启自动采纳。
+- 预检：`python3 scripts/remote/check_arch.py --has-mtp <model.gguf>`（exit 0=有 MTP 头）。
+- `STRATA=1 bash scripts/build_musa.sh` = 实验轨（Strata fork 的 CUDA kernel 机械 musify，未实测；失败自动回退主线）。
 - 引擎历史坑：主线 llama.cpp 在 MUSA 5.2.0 老版本上启动即崩（softmax >48KB smem）——新 master 未验证，有卡首启务必留日志（serve.sh 已内置 ctx 阶梯降级）。
 
 ## 需要向用户收集的信息

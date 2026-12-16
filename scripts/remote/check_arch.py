@@ -141,7 +141,7 @@ def parse(data, want_tensors=False):
 
 def read_kvs(path):
     with open(path, "rb") as f:
-        return parse(f.read(16 << 20))
+        return parse(f.read(16 << 20), want_tensors=True)
 
 
 def uval(v):
@@ -200,6 +200,16 @@ def verdict(arch, layout):
 
 
 def main():
+    # --has-mtp: exit 0 iff the GGUF embeds a NextN/MTP draft head (native
+    # self-speculative decoding, no separate draft model needed).
+    if len(sys.argv) > 2 and sys.argv[1] == "--has-mtp":
+        kvs, names, partial = read_kvs(sys.argv[2])
+        arch = kvs.get("general.architecture", b"?").decode()
+        n = sum(".nextn." in t for t in names)
+        layers = uval(kvs.get("nextn_predict_layers", b""))
+        print(f"mtp={'yes' if n else 'no'}  nextn_tensors={n}  "
+              f"nextn_predict_layers={layers}  arch={arch}")
+        sys.exit(0 if n else 4)
     if len(sys.argv) > 2 and sys.argv[1] == "--finger":
         kvs, names, partial = finger(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     else:

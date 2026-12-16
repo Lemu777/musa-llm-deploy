@@ -28,6 +28,10 @@ Rented MUSA boxes (e.g. AutoDL/seetacloud + MTT S4000) bill per hour **only when
 
 Mainline llama.cpp **compiles fine on MUSA 5.2.0 but its server crashes at startup**: the softmax kernel requests >48KB of dynamic shared memory, which the S4000 driver rejects. Patching it is a rabbit hole. MooreThreads ships an official patched runtime instead — `ollama-musa v0.11.7`, a 121MB tarball with the full `musa_v4` runner, verified in production on this exact image. The legacy `ENGINE=llama` path is kept for experiments only (`LLAMA_FALLBACK=1` in prepare skips the wasted cardless build).
 
+## Performance (v3.1, Strata-inspired)
+
+The `ENGINE=llama` track starts through a **degrading perf ladder**: 256K context first, KV cache K-quantized to q8_0 (half the KV VRAM ≈ ~2x context per GiB on this 1M-ctx model), native MTP self-speculation via `--spec-type draft-mtp` when the GGUF embeds a NextN head (`check_arch.py --has-mtp`), `--parallel 4` slots. Every startup failure drops one rung (fa on → off, q8_0 → f16, ctx halved) — it never hard-fails. One-shot on-card tuning: `bash scripts/bench_tune.sh` scans fa × KV-quant × batch with llama-bench and writes the winner to `state.json tuned.*`, adopted automatically on next start. `build_musa.sh STRATA=1` is an experimental track (Strata fork's CUDA kernels mechanically musified; unverified, auto-falls-back to mainline).
+
 Everything is **idempotent and resumable**, tracked in `state.json` (`building → prepared → ready → serving`): kill it, reboot it, re-run it — finished steps are skipped.
 
 ## Quickstart

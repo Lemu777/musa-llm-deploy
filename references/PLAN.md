@@ -66,3 +66,16 @@ MUSA：`install.sh` 拉源码 + 走 build_musa.sh（无卡编译）；脚本与 
 ## 六、故障手册
 
 全 18 条实战教训（含 GGUF 解析规格、manifest 三要点、自杀式 pkill、出网端口、GPU 判据链）见 [lessons.md](lessons.md)。
+
+## 七、性能极致化（v3.1，借鉴 Strata）
+
+勘察结论：[Niko1221/Strata](https://github.com/Niko1221/Strata)（MIT）是 llama.cpp 深度 fork——自研 GGML（无 CUDA 后端）+ 自研 GPU 栈 `src/kernels/{cuda,hip,cpu}`（74 个 .cu）+ mgpu 运行时；官方支持 Qwen4-35B-A3B；**无 MUSA 后端**。借鉴三件落地：
+
+| Strata 技术 | 本仓库落地 | 状态 |
+|---|---|---|
+| automatic tuning | `bench_tune.sh`：llama-bench 扫 fa×KV×batch → `state.json tuned.*` → serve.sh 自动采纳 | 沙箱桩测通过，真卡数字待采 |
+| KV cache 量化 | serve.sh 阶梯默认 `-ctk q8_0`（KV 显存减半≈上下文翻倍），V 量化仅 fa=on 时试 | 逻辑桩测通过 |
+| MTP/speculative 默认开 | GGUF 内嵌 NextN 头自动 `--spec-type draft-mtp`（master 端 spec_mtp 直接用目标模型，零额外文件）；`check_arch.py --has-mtp` 预检 | flag 名已对 master arg.cpp/speculative.cpp 核实 |
+| fork 本体复用 | `STRATA=1 build_musa.sh` 实验轨：CUDA API 面机械 musify → 编译 → 失败自动回退主线 | **未实测**（沙箱无 MUSA SDK/GPU） |
+
+启动阶梯：`ctx:fa:ctk:ctv:spec` 六档 262144→16384，失败逐档降级；并发 `--parallel ${LLAMA_PARALLEL:-4}`（槽均分总 ctx）。
