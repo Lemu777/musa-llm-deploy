@@ -299,7 +299,11 @@
       ],
       "deploy": "DetectAnyLLM PEFT adapters (zh + en, 11.4MB each) on Qwen2-0.5B base; load adapter for LLM-text detection",
       "license": "see upstream",
-      "notes": "hik_path contains non-ASCII; --pack handles quoting"
+      "notes": "hik_path contains non-ASCII; --pack handles quoting",
+      "gh": {
+        "tag": "packs",
+        "prefix": "AIGC-Detect__"
+      }
     }
   ]
 }
