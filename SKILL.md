@@ -1,6 +1,6 @@
 ---
 name: gpu-llm-deploy
-description: "One-command deployment of GGUF LLMs on ANY GPU host from just an SSH account: device profiles with community-optimal configs (AMD Strix Halo/Point AI Max, NVIDIA Tesla V100/P40/T4/A10/A100/L4/L40S, Apple M-series Metal, Moore Threads MUSA S4000, CPU-only), pre-flight architecture check BEFORE renting (zero cost), KV-cache budget math for 256k-1M context, device-profile perf ladder (fa/KV-quant/MTP/parallel auto-degrading, never hard-fails), boot autostart, public OpenAI+Claude compatible API, frp/ssh tunnel. Optional absorbed capabilities: local ASR transcription (asr-pro matrix, txt/srt/json + RTF), swarm batch prompting, saturation-point concurrency benchmark (hw-maximizer), split-volume asset hosting. Invoke when user asks to deploy/run any GGUF LLM on a rented GPU box (AMD/NVIDIA/Apple/MUSA), wants per-device optimal configs, boot-auto API service, or asks to squeeze max throughput from their machine."
+description: "One-command deployment of GGUF LLMs on ANY GPU host from just an SSH account: device profiles with community-optimal configs (AMD Strix Halo/Point AI Max, NVIDIA Tesla V100/P40/T4/A10/A100/L4/L40S, Apple M-series Metal, Moore Threads MUSA S4000, CPU-only), pre-flight architecture check BEFORE renting (zero cost), KV-cache budget math for 256k-1M context, device-profile perf ladder (fa/KV-quant/MTP/parallel auto-degrading, never hard-fails), boot autostart, public OpenAI+Claude compatible API, frp/ssh tunnel. Optional absorbed capabilities: local ASR transcription (asr-pro matrix, txt/srt/json + RTF), swarm batch prompting, saturation-point concurrency benchmark (hw-maximizer), split-volume asset hosting, Hiksemi (海康智存) share fetching + 12-pack capability registry (LLM/OCR/TTS/image/video/music/detection). Invoke when user asks to deploy/run any GGUF LLM on a rented GPU box (AMD/NVIDIA/Apple/MUSA), wants per-device optimal configs, boot-auto API service, or asks to squeeze max throughput from their machine."
 ---
 
 # gpu-llm-deploy · 多平台 GPU LLM 一键部署（v4）
@@ -13,6 +13,7 @@ description: "One-command deployment of GGUF LLMs on ANY GPU host from just an S
 - 用户给出设备型号（AI Max+ 395 / V100 / P40 / T4 / A100 / L4 / L40S / M 系列Mac / S4000…），要**该设备社区最优配置**（fa、KV 量化、MTP、并发、ctx 阶梯）。
 - 要 256k+ 尽量 1M 上下文：`check_arch.py --kv-budget` 先算显存预算。
 - 本地转写音频（asr-pro 能力）、批量 prompt 蜂群（mac-swarm 能力）、找并发饱和点（hw-maximizer 能力）。
+- 从海康智存分享链接（cloud.hiksemi.cn/#share-XXXX）拉权重/配置包：hiksemi_fetch 零浏览器直连。
 
 ## ⓪ 设备档案系统（v4 核心，单一数据源）
 
@@ -83,6 +84,12 @@ python3 scripts/remote/bench_ladder.py --cmd "python3 scripts/remote/swarm_batch
 # 大资产分卷托管（GitHub Release 直链，2G 分卷 + sha256 清单）
 bash scripts/pack_assets.sh pack <weights-dir> gguf-q4    # → 分卷 + 清单 + rejoin 命令
 bash scripts/pack_assets.sh join gguf-q4.tar.zst dest/    # 校验+合并+解包
+
+# 海康智存分享拉取（hiksemi）：零浏览器协议（msgType=333 md5 签名 → get_list 递归 → Range 续传）
+python3 scripts/hiksemi_fetch.py --share A9Y9PZ --pass 5807 --list     # 罗列全树
+python3 scripts/hiksemi_fetch.py --share A9Y9PZ --pass 5807 --dest packs/ \
+    --pack GLM-OCR --sha256 SHA256SUMS     # --only REGEX / --max-mb N 护栏可选
+# packs.json 注册 12 包（LLM/OCR/TTS/图像/视频/音乐/鉴伪）：engine+deploy+license 速查
 ```
 
 ## 引擎矩阵（证据见 references/PLAN.md）
@@ -108,6 +115,7 @@ bash scripts/pack_assets.sh join gguf-q4.tar.zst dest/    # 校验+合并+解包
 
 - 远端根目录 `/root/autodl-tmp/qwen-deploy/`：`scripts/ models/ ollama/ logs/ frps.env state.json`（phase: building→prepared→ready→serving）。
 - 本地探测缓存 `~/.cache/gpu-llm-deploy/device.json`（probe/asr/swarm 共享）。
+- `scripts/manifests/packs.json`：海康能力包注册表（12 pack：id/category/engine/files/deploy/license/notes）。
 - 幂等原则：每步先查产物，已完成即跳过；所有脚本可安全重跑。
 
 ## 坑清单（完整 18 条见 references/lessons.md，此处最高频）

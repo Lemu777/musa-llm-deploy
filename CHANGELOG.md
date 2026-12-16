@@ -3,6 +3,19 @@
 所有重要改动都会记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v4.1.0] - 2026-12-16
+
+内化海康智存（Hiksemi）能力包分发：零浏览器协议逆向 + 12-pack 注册表。
+
+### 新增 Added
+- **`scripts/hiksemi_fetch.py`**：海康智存分享直拉（无需浏览器/APP）。协议对真分享 A9Y9PZ 全链路实测：铸 token（gateway `msgType=333`，`accessToken=md5("8imei333"+msgId+SECRET)`，body 仅 shareId+linkPassword 必需）→ NAS 原生 `get_list` 递归列目录（pagesize 200 + 翻页）→ 下载=同 token 改 `action=download`（去 mode/page/pagesize），HTTP Range 断点续传（curl -C - 等价）。`--list` 罗列、`--only` 正则、`--pack` 按 packs.json 选包、`--max-mb` 大文件护栏、`--sha256` 事后校验（流式哈希，不吃满内存）。
+- **`scripts/manifests/packs.json`**：share-A9Y9PZ 12 能力包结构化注册表（Qwen4-MoE 35.9G skill 默认模型 + llama.cpp v1.1.1 锁版构建套件 / Jev-9B 决策模型 / Humanizer-12B / GLM-OCR 0.9B / Qwen3-TTS 1.7B / Qwen-Image GGUF / Anima ComfyUI / NoobAI SDXL v-pred / MiniMaxH3 sd-cli vid_gen / WeMM weights-only 待识别 / ACE-Music configs / DetectAnyLLM 鉴伪 adapter），含 engine/deploy/license/notes。
+- **测试**：`tests/test_hiksemi_fetch.py` 11 例（签名公式已知样本断言、download/list URL 拼装对真实工作 URL 黄金断言、gateway/NAS 双形态 list 解析、sha256 校验、walk 翻页+URL 装配（网络 monkeypatch）、packs.json 结构不变量）；全套 **45 passed**。
+
+### 验证 Verified
+- 真分享 A9Y9PZ 实测：`--list` 全树 29 文件 118.6GB（含嵌套 speech_tokenizer/ 递归）；下载 `MiniMaxH3/SHA256SUMS` 1021B 精确命中；tokenizer.json 链路此前已验 6.8MB 有效。
+- `bash -n` 全绿。
+
 ## [v4.0.0] - 2026-12-16
 
 更名 **gpu-llm-deploy**：从 MUSA 专用技能泛化为**多平台设备档案驱动**的一键部署，并内化三个已验证技能的能力（asr-pro / mac-swarm-autopilot / hw-maximizer-skill）。

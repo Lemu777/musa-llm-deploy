@@ -98,3 +98,30 @@ MUSA：`install.sh` 拉源码 + 走 build_musa.sh（无卡编译）；脚本与 
 | ASR 矩阵 | [Lemu777/asr-pro](https://github.com/Lemu777/asr-pro)（gather/decide 纯函数、决策矩阵、zh prompt、RTF） | `asr_transcribe.py` + probe `decide_asr`（GPU 轨限定 backend=cuda） |
 | 蜂群批处理 | mac-swarm-autopilot swarm.py | `swarm_batch.py`，并发=档案 parallel |
 | 饱和点/画像 | [Lemu777/hw-maximizer-skill](https://github.com/Lemu777/hw-maximizer-skill)（阶梯加压、效率<75% 判过饱和、瓶颈五分类） | `bench_ladder.py` + probe 画像字段（物理/逻辑核/HT/NUMA/swap/磁盘/jobs） |
+
+## 九、海康能力包注册表（v4.1）
+
+海康智存（cloud.hiksemi.cn）分享协议逆向，零浏览器直拉；注册表 `scripts/manifests/packs.json`（12 pack），fetcher `scripts/hiksemi_fetch.py`。
+
+### 协议（对真分享 A9Y9PZ 全链路实测）
+
+1. **铸 token**：`POST https://api.hikstorage.com/gateway/api`，`{head,body}`；`accessToken = md5("8imei333" + msgId + SECRET)`（SECRET=`DCAB251E121F318EC40CA11C30346DCF`，msgType=333，sourceType=8/sourceId=imei）；body 仅 shareId+linkPassword 必需（deviceSn/localAccount 可空）。缺提取码 → code 509。
+2. **列目录**：GET 目录 accessUrl（`action=get_list&path=<设备路径>&mode=3&page=N&pagesize=M`）→ NAS 原生 `{list:[{name,isdir,size}],count,totalpage}`，**无 per-file accessUrl**（pagesize=30 会截断，fetcher 固定 200 + 翻页）。
+3. **下载**：同 token 改 `action=download`、`path=<父目录>/<文件名>`，去 mode/page/pagesize → 200；HTTP Range 续传。token 时效宽松（>500s 仍有效）。代理主机从 accessUrl 原样取 base，勿拼。
+
+### 12 pack 一览（细节见 packs.json deploy/notes 字段）
+
+| id | 类 | 要点 |
+|---|---|---|
+| Qwen4-MoE | llm | **skill 默认模型** 35.9G 单文件 gguf + llama.cpp v1.1.1 锁版构建套件（cuda/musa/cpu 三脚本） |
+| Jev-flash | llm | OpenJev-Flash-9B，`-c 16384 -np 2`，单 token 字母决策（max_tokens 4, temp 0）；Q4_K_M 79.3% 适配 8G GPU；CC BY-NC 4.0 |
+| Humanizer | llm | humanizer-12b Q4_K_M，走设备档案阶梯 |
+| GLM-OCR | ocr | 0.9B，OmniDocBench V1.5 94.62 第一，1.86 页/s，Ollama 可部署 |
+| Qwen-TTS | tts | Qwen3-TTS-1.7B，10 语言，97ms 流式首包；apache-2.0 |
+| Qwen-image | image | Qwen-Image-2.1-Turbo GGUF 15.3G + mmproj 1.1G（sd.cpp/ComfyUI） |
+| Anima | image | 2.9B ComfyUI 原生，Cosmos-Predict2-2B 底模；Turbo CFG1 8-12 步 |
+| NoobAI | image | SDXL **v-pred**：EulerDiscrete + v_prediction + rescale_betas_zero_snr；832×1216 28 步 CFG5 |
+| MiniMaxH3 | video | sd-cli `--mode vid_gen` 四件套 ~32G 需 20G GPU（TE 走 CPU）；合规红线 |
+| WeMM-Video | video | **weights-only 无 configs**（待上游识别，勿部署） |
+| ACE-Music | music | configs 多量化（fp8/int4/mlx…），权重不在分享内，代码在 GitHub |
+| AIGC-Detect | detection | DetectAnyLLM PEFT adapter zh/en（Qwen2-0.5B 底座） |

@@ -1,6 +1,6 @@
 # gpu-llm-deploy (formerly musa-llm-deploy)
 
-One-command deployment of GGUF LLMs on **any** GPU host — AMD Strix Halo/Point (AI Max), NVIDIA Tesla/GeForce (V100 / P40 / T4 / A10 / A100 / L4 / L40S / RTX), Apple M-series (Metal), Moore Threads MTT S4000 (MUSA), or plain CPU — from nothing but an SSH account. **Device profiles** (v4) prefill the community-optimal config per device; boot-autostart; a **single public endpoint speaking both OpenAI and Anthropic/Claude API dialects**. Optional absorbed capabilities: local ASR transcription, swarm batch prompting, saturation benchmarking, split-volume asset hosting.
+One-command deployment of GGUF LLMs on **any** GPU host — AMD Strix Halo/Point (AI Max), NVIDIA Tesla/GeForce (V100 / P40 / T4 / A10 / A100 / L4 / L40S / RTX), Apple M-series (Metal), Moore Threads MTT S4000 (MUSA), or plain CPU — from nothing but an SSH account. **Device profiles** (v4) prefill the community-optimal config per device; boot-autostart; a **single public endpoint speaking both OpenAI and Anthropic/Claude API dialects**. Optional absorbed capabilities: local ASR transcription, swarm batch prompting, saturation benchmarking, split-volume asset hosting, Hiksemi (海康智存) share fetching with a 12-pack capability registry.
 
 **Start here:** `references/PLAN.md` (engine × platform matrix, execution playbook, cost guardrails) and `references/lessons.md` (18 field-tested lessons). Pre-flight BEFORE renting any GPU:
 
@@ -46,6 +46,7 @@ The `ENGINE=llama` track starts through a **degrading perf ladder**: rungs are p
 | Swarm batch prompting (idempotent, retry, concurrency = profile slots) | mac-swarm-autopilot | `python3 scripts/remote/swarm_batch.py --tasks tasks.jsonl --results results/` |
 | Saturation-point benchmark (efficiency <75% = oversubscribed) | [hw-maximizer-skill](https://github.com/Lemu777/hw-maximizer-skill) | `python3 scripts/remote/bench_ladder.py [--cmd "... {n}" --max 8]` |
 | Split-volume asset hosting (2G volumes + sha256 manifest, GitHub Release) | v4 | `bash scripts/pack_assets.sh pack <dir> <prefix>` / `join` |
+| Hiksemi share fetch (zero-browser: mint/get_list/Range-resume + packs.json registry of 12 packs: LLM/OCR/TTS/image/video/music/detection) | 海康智存 share-A9Y9PZ protocol reverse-engineering | `python3 scripts/hiksemi_fetch.py --share A9Y9PZ --pass 5807 --list` / `--dest packs/ --pack GLM-OCR [--sha256 SHA256SUMS]` |
 
 Everything is **idempotent and resumable**, tracked in `state.json` (`building → prepared → ready → serving`): kill it, reboot it, re-run it — finished steps are skipped.
 
