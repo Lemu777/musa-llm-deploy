@@ -280,7 +280,11 @@
       ],
       "deploy": "configs only (weights NOT in share): lm/{fp8,int4,int8,mlx-4bit,mlx-8bit,mxfp8} + dit/decoder/drafter configs; Qwen3.5-2B looped transformer; 48kHz stereo full-song streaming; RTX5090 first audio 4.4s; 8G GPU sufficient; NV/AMD/Apple/Vulkan/CPU",
       "license": "see upstream repo",
-      "notes": "fetch code from GitHub before use"
+      "notes": "fetch code from GitHub before use",
+      "gh": {
+        "tag": "packs",
+        "prefix": "ACE-Music__"
+      }
     },
     {
       "id": "AIGC-Detect",
