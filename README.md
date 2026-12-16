@@ -47,6 +47,8 @@ The `ENGINE=llama` track starts through a **degrading perf ladder**: rungs are p
 | Saturation-point benchmark (efficiency <75% = oversubscribed) | [hw-maximizer-skill](https://github.com/Lemu777/hw-maximizer-skill) | `python3 scripts/remote/bench_ladder.py [--cmd "... {n}" --max 8]` |
 | Split-volume asset hosting (2G volumes + sha256 manifest, GitHub Release) | v4 | `bash scripts/pack_assets.sh pack <dir> <prefix>` / `join` |
 | Hiksemi share fetch (zero-browser: mint/get_list/Range-resume + packs.json registry of 12 packs: LLM/OCR/TTS/image/video/music/detection) | 海康智存 share-A9Y9PZ protocol reverse-engineering | `python3 scripts/hiksemi_fetch.py --share A9Y9PZ --pass 5807 --list` / `--dest packs/ --pack GLM-OCR [--sha256 SHA256SUMS]` |
+| packs zero-disk hosting to GitHub (Hiksemi→stream→tar→zstd frames→≤1.5G volumes→Release `packs`; frame-level checkpoint resume; state in `.wip/gh-host/`) | v4.2 | `GH_TOKEN=… python3 scripts/gh_host.py --pack GLM-OCR --manifest [--dry-run]` |
+| one-command pack setup on any machine (asset resolve via token/HTML, fetch, sha256 verify, rejoin, print per-model launch cmd) | v4.2 | `bash scripts/pack_setup.sh --list` / `bash scripts/pack_setup.sh GLM-OCR [dest]` |
 
 Everything is **idempotent and resumable**, tracked in `state.json` (`building → prepared → ready → serving`): kill it, reboot it, re-run it — finished steps are skipped.
 

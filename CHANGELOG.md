@@ -3,7 +3,21 @@
 所有重要改动都会记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [v4.1.0] - 2026-12-16
+## [v4.2.0] - 2026-12-16
+
+海康 118.6GB 能力包 → GitHub Release 直达托管 + 任意机器一键配置。
+
+### 新增 Added
+- **`scripts/gh_host.py`**：零磁盘流式托管。单文件流水线 = 海康流式下载（Range 续传）→ sha256 → 单成员 ustar 流 → zstd -1 帧（1 帧=1 卷=1 asset，≤1.5G < 2G 上限）→ GitHub Release `packs` 上传 → 删卷。asset 名 `<Pack>__<rel 拍平>.tar.zst.part-NN` + `.sha256` 清单（pack_assets.sh join 直接兼容）。断点续跑：`/workspace/.wip/gh-host/state.json` 每帧落盘，帧序确定 ⇒ 已传卷为不可变前缀，重启跳过；URL 过期自动 re-walk 刷新重试 4 次；`--pack/--only/--dry-run/--manifest`（托管完自动在 packs.json 注册 `gh:{tag,prefix}`）。磁盘占用恒 ≤1 卷（21G 小机托管 118.6G 的关键）。
+- **`scripts/pack_setup.sh`**：任意机器一键配置。`--list` 12 包速查；`pack_setup.sh <id> [dest]` 资产解析（GH_TOKEN API 优先 / expanded_assets HTML 匿名兜底，不占 API 配额）→ 全卷下载 → sha256sum -c → pack_assets join 解包 → 按 packs.json 类别打印启动命令（llama-server / vLLM / sd-cli vid_gen 全参数 / ComfyUI 落位）。
+- **`scripts/gh_tar.py`**：tar 流数学（ustar header / 帧边界 / 续跑偏移换算），纯函数可测。
+- **测试**：`tests/test_gh_host.py` 10 例（拍平往返、tarfile 读回 header、帧数学、emit_tail 续跑等价、全管线 rejoin 字节级一致 ×4 尺寸、崩溃续跑、state 往返）；全套 **55 passed**。
+
+### 验证 Verified
+- 真链路实测：GLM-OCR configs.zip 1.1MB 上传 201 → 幂等复跑 skip → pack_setup.sh 匿名拉取+校验+合并解包，zip 字节原样（1160795B），exit 0。
+- 硬坑实测：bytearray 切片赋值长度不匹配会缩容（uname/gname 6 字节写 8 字节槽 → header 508≠512）——tar 校验和即坏；测试已覆盖 header 读回。
+- 后台全量长跑启动（10 包 ~118.6GB，帧级检查点，每包完成 commit+push packs.json）。
+
 
 内化海康智存（Hiksemi）能力包分发：零浏览器协议逆向 + 12-pack 注册表。
 

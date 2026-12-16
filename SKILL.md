@@ -89,6 +89,20 @@ bash scripts/pack_assets.sh join gguf-q4.tar.zst dest/    # 校验+合并+解包
 python3 scripts/hiksemi_fetch.py --share A9Y9PZ --pass 5807 --list     # 罗列全树
 python3 scripts/hiksemi_fetch.py --share A9Y9PZ --pass 5807 --dest packs/ \
     --pack GLM-OCR --sha256 SHA256SUMS     # --only REGEX / --max-mb N 护栏可选
+
+# packs 直达托管（v4.2）：海康 → GitHub Release 'packs'，零磁盘流水线
+#   （流式下载→sha256→tar→zstd 帧→≤1.5G 卷→上传；断点续跑 state.json）
+export GH_TOKEN=ghp_xxx   # 需要 repo write
+python3 scripts/gh_host.py --pack GLM-OCR --manifest     # 托管整包并注册 gh 字段
+python3 scripts/gh_host.py --pack GLM-OCR --dry-run      # 只列计划
+python3 scripts/gh_host.py --only 'tokenizer\.json'      # 跨包正则
+
+# packs 一键配置（v4.2）：任意机器拉取→sha256 校验→合并解包→打印启动命令
+bash scripts/pack_setup.sh --list                        # 12 包速查
+bash scripts/pack_setup.sh GLM-OCR [dest=./packs/GLM-OCR]
+#   llama 包打印 llama-server -m …；视频包打印 sd-cli vid_gen 全参数；
+#   权重落盘后按包内 engine/deploy 字段给出具体命令（无需再查文档）
+
 # packs.json 注册 12 包（LLM/OCR/TTS/图像/视频/音乐/鉴伪）：engine+deploy+license 速查
 ```
 

@@ -125,3 +125,10 @@ MUSA：`install.sh` 拉源码 + 走 build_musa.sh（无卡编译）；脚本与 
 | WeMM-Video | video | **weights-only 无 configs**（待上游识别，勿部署） |
 | ACE-Music | music | configs 多量化（fp8/int4/mlx…），权重不在分享内，代码在 GitHub |
 | AIGC-Detect | detection | DetectAnyLLM PEFT adapter zh/en（Qwen2-0.5B 底座） |
+
+## 十、GitHub 直达托管 + 一键配置（v4.2）
+- 约束：21G 磁盘托管 118.6G ⇒ 零磁盘流水线（海康流式下载→sha256→单成员 tar→zstd -1 帧→≤1.5G 卷→Release 上传→删卷）；1 帧=1 卷=1 asset，帧序确定 ⇒ 断点续跑=不可变前缀（state.json 每帧落盘）。
+- asset 命名：`<Pack>__<rel 拍平>.tar.zst.part-NN` + `.sha256`（pack_assets.sh join 直接兼容）。
+- `pack_setup.sh`：token API 优先、expanded_assets HTML 匿名兜底（匿名 API 60/h 会耗尽）；拉卷→sha256sum -c→join→按类别打印启动命令。
+- 长跑顺序（小→大）：GLM-OCR → Jev-flash → Humanizer → Qwen-TTS → Anima → NoobAI → WeMM-Video → MiniMaxH3 → Qwen-image → Qwen4-MoE（skill 默认模型压轴）。
+- 硬坑：bytearray 切片赋值长度不匹配会缩容（tar header 508≠512 校验和坏）；字节流 gzip/zstd 帧拼接 `cat part-* | zstd -dc` 天然支持。
