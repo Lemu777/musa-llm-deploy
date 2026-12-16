@@ -249,7 +249,11 @@
       ],
       "deploy": "NO configs/README in share (weights-only); engine identification pending upstream",
       "license": "unknown",
-      "notes": "do not deploy until identified"
+      "notes": "do not deploy until identified",
+      "gh": {
+        "tag": "packs",
+        "prefix": "WeMM-Video__"
+      }
     },
     {
       "id": "ACE-Music",
