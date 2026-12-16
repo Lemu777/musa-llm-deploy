@@ -191,7 +191,11 @@
       ],
       "deploy": "v-prediction: EulerDiscreteScheduler + prediction_type v_prediction + rescale_betas_zero_snr true; 832x1216, 28 steps, CFG 5; small-files.zip = full diffusers layout",
       "license": "see upstream",
-      "notes": "plain WebUI needs dev branch for v-pred"
+      "notes": "plain WebUI needs dev branch for v-pred",
+      "gh": {
+        "tag": "packs",
+        "prefix": "NoobAI__"
+      }
     },
     {
       "id": "MiniMaxH3",
