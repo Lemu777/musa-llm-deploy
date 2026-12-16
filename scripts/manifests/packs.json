@@ -45,7 +45,11 @@
       ],
       "deploy": "llama-server -ngl 999 -c 16384 -np 2; single-token letter answer: max_tokens 4, temp 0, chat_template_kwargs {enable_thinking:false}; Q4_K_M 79.3% fits 8G GPU / 16G Mac, Q8_0 79.7% (~= fp16)",
       "license": "CC BY-NC 4.0",
-      "notes": "metadata zip contains MANIFEST.json with full sha256"
+      "notes": "metadata zip contains MANIFEST.json with full sha256",
+      "gh": {
+        "tag": "packs",
+        "prefix": "Jev-flash__"
+      }
     },
     {
       "id": "Humanizer",
