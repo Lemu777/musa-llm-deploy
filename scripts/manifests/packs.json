@@ -118,7 +118,11 @@
       ],
       "deploy": "Qwen3-TTS-12Hz-1.7B-CustomVoice; 10 languages, 97ms streaming first packet, voice controlled by instruction",
       "license": "apache-2.0",
-      "notes": "nested speech_tokenizer/ subdir; keep relative layout"
+      "notes": "nested speech_tokenizer/ subdir; keep relative layout",
+      "gh": {
+        "tag": "packs",
+        "prefix": "Qwen-TTS__"
+      }
     },
     {
       "id": "Qwen-image",
