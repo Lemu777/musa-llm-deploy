@@ -64,7 +64,11 @@
       ],
       "deploy": "plain GGUF -> llama-server with standard profile ladder; text humanization / de-AI-flavor rewrites",
       "license": "see upstream",
-      "notes": ""
+      "notes": "",
+      "gh": {
+        "tag": "packs",
+        "prefix": "Humanizer__"
+      }
     },
     {
       "id": "GLM-OCR",
