@@ -3,6 +3,30 @@
 所有重要改动都会记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v3.0.0] - 2026-12-16
+
+稳定性与靠谱性强化版：**下载完整性成为硬门禁**，全部运行时组件托管到本 Release——离线机器 / 镜像全挂时依然可装。
+
+### 新增 Added
+- **三级源下载 + sha256 硬校验**（`install_runtime.sh`）：每个组件按 本地缓存 → 本仓库 Release 镜像 → 官方上游 → ghfast.top 兜底 依次尝试，任何一源 sha256 不符即弃用换下一源；**校验最终产物而非中间载体**（如 frpc：上游 tar.gz 解出裸二进制后再验 hash）。
+- **运行时全托管**（本 Release 附件，`scripts/manifests/*.env` 已指向）：
+  - `ollama-v0.40.22-linux-amd64.tar.zst`（CUDA，1.68GB，免编译）
+  - `ollama-v0.40.22-darwin.tgz`（macOS Metal，免编译）
+  - `ollama-musa-v0.11.7.tgz`（MUSA stock 引擎，121MB）
+  - `frpc-0.61.1`（裸二进制，frp 隧道客户端）
+  - `musa-llm-deploy-v3.0.0.zip`（源码包）
+- 沙箱内逐组件下载 + sha256 实测核对（`runtime-sha256.txt` 四件全验）。
+
+### 修复 Fixed
+- **三平台包结构差异导致的解压错层**：ollama-musa tgz 与 linux tar.zst 顶层为 `bin/`+`lib/`（无 `ollama/` 前缀）、darwin tgz 为裸文件——一律取消 `--strip-components`，此前会把 `lib/ollama/libggml-*.so` 解到错误层级（"Not a directory"）。
+- `install_runtime.sh` frpc 段整体重写：上游给的是 tar.gz 而校验目标却是裸二进制 hash，三源全数失败 → 改为"解出最终产物再验"。
+- `install_runtime.sh` 两处 bash 陷阱：`local` 同行引用未定义兄弟变量（unbound variable）；函数内 echo 日志污染 `$(...)` 返回值（日志改走 stderr）。
+- `deploy.sh`：未引号括号导致的语法炸点 `echo "(poll with: ...)"`。
+- SKILL.md / 安装器提示中的远程脚本路径错误（实际平铺为 `$ROOT/scripts/build_musa.sh`）。
+
+### 验证 Verified
+- `pytest tests/` 13 passed；MUSA 轨冒烟（桩 mx-smi + 真包缓存）两轮通过：引擎解压、frpc 解包+sha、LAYOUT 自检、`frpc -v`=0.61.1 全绿。
+
 ## [v2.0.0] - 2026-12-16
 
 基于 MTT S4000 / MUSA 5.2.0 真机多轮实战的全面修复版（18 条实战教训全部固化进脚本）。

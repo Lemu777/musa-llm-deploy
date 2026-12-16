@@ -39,7 +39,7 @@ python3 scripts/remote/check_arch.py --finger <hf-repo-id> [file.gguf]
 
 # ① 无卡模式：全量准备 + （新架构时）零 GPU 费编译
 bash scripts/deploy.sh <host> <port> <user> <pass> prepare
-bash scripts/deploy.sh <host> <port> <user> <pass> run scripts/remote/build_musa.sh   # 仅 qwen4exp/qwen3next 需要
+bash scripts/deploy.sh <host> <port> <user> <pass> run scripts/build_musa.sh     # 仅 qwen4exp/qwen3next 需要
 
 # ② 用户切有卡模式（或重启开机自动触发）后：
 bash scripts/deploy.sh <host> <port> <user> <pass> serve            # 平台映射模式

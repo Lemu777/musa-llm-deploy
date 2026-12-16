@@ -3,3 +3,4 @@ __pycache__/
 *.parts/
 *.log
 .DS_Store
+scripts/bin/

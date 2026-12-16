@@ -68,11 +68,12 @@ status)
     SSH "echo host=\$(hostname) up=\$(uptime -p 2>/dev/null || echo '?'); cat $ROOT/state.json 2>/dev/null; echo; pgrep -af 'ollama|llama-server|claude_proxy' || echo '(not running)'; tail -3 $ROOT/logs/*.log 2>/dev/null | tail -20"
     ;;
 run)
-    # ad-hoc remote script, e.g. deploy.sh ... run scripts/remote/build_musa.sh
+    # ad-hoc remote script (uploaded flat into $ROOT/scripts/), e.g.
+    #   deploy.sh ... run scripts/build_musa.sh
     upload
     SSH "cd $ROOT && nohup bash $1 ${*:2} </dev/null >logs/run-driver.log 2>&1 & echo started"
     sleep 3
-    SSH "tail -5 $ROOT/logs/run-driver.log 2>/dev/null; echo (poll with: deploy.sh ... status / tail logs/)"
+    SSH "tail -5 $ROOT/logs/run-driver.log 2>/dev/null; echo '(poll with: deploy.sh ... status / tail logs/run-driver.log)'"
     ;;
 *)
     echo "unknown phase: $CMD"; exit 2 ;;
