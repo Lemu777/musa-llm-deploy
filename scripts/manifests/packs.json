@@ -230,7 +230,11 @@
       ],
       "deploy": "sd-cli --mode vid_gen --diffusion-model <fl2va> --llm <Sakura-TE> --vae <video_vae> --audio-vae <audio_vae> --diffusion-fa --backend te=cpu; 640x384, 25 frames, 4 steps, CFG 1; total ~32GB, needs 20G GPU (TE on CPU)",
       "license": "uncensored; adult-content compliance red line applies",
-      "notes": "SHA256SUMS covers pack files (./README.md ./LICENSE ./Sakura-*.gguf)"
+      "notes": "SHA256SUMS covers pack files (./README.md ./LICENSE ./Sakura-*.gguf)",
+      "gh": {
+        "tag": "packs",
+        "prefix": "MiniMaxH3__"
+      }
     },
     {
       "id": "WeMM-Video",
