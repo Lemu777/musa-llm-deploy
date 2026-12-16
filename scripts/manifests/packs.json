@@ -15,8 +15,14 @@
       "hik_path": "Qwen4-MoE",
       "engine": "llama.cpp v1.1.1 (locked build kit)",
       "files": [
-        {"name": "Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf", "size": "35.9GB"},
-        {"name": "Qwen4-35B-A3B-runtime-deps-linux.zip", "size": "37.8MB"}
+        {
+          "name": "Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf",
+          "size": "35.9GB"
+        },
+        {
+          "name": "Qwen4-35B-A3B-runtime-deps-linux.zip",
+          "size": "37.8MB"
+        }
       ],
       "deploy": "skill default model; runtime-deps zip = llama.cpp v1.1.1 source tar + build-nvidia-cuda.sh / build-mthreads-musa.sh / build-cpu.sh + DEPENDENCIES.txt (reproducible build, no version drift)",
       "license": "uncensored AD merge; terms in pack README",
@@ -28,8 +34,14 @@
       "hik_path": "Jev-flash",
       "engine": "llama.cpp b11147",
       "files": [
-        {"name": "OpenJev-Flash-9B-Q4_K_M.gguf", "size": "5.2GB"},
-        {"name": "OpenJev-Flash-9B-GGUF-metadata.zip", "size": "324.7KB"}
+        {
+          "name": "OpenJev-Flash-9B-Q4_K_M.gguf",
+          "size": "5.2GB"
+        },
+        {
+          "name": "OpenJev-Flash-9B-GGUF-metadata.zip",
+          "size": "324.7KB"
+        }
       ],
       "deploy": "llama-server -ngl 999 -c 16384 -np 2; single-token letter answer: max_tokens 4, temp 0, chat_template_kwargs {enable_thinking:false}; Q4_K_M 79.3% fits 8G GPU / 16G Mac, Q8_0 79.7% (~= fp16)",
       "license": "CC BY-NC 4.0",
@@ -41,7 +53,10 @@
       "hik_path": "Humanizer",
       "engine": "llama.cpp (device-profile ladder)",
       "files": [
-        {"name": "humanizer-12b-Q4_K_M.gguf", "size": "7.1GB"}
+        {
+          "name": "humanizer-12b-Q4_K_M.gguf",
+          "size": "7.1GB"
+        }
       ],
       "deploy": "plain GGUF -> llama-server with standard profile ladder; text humanization / de-AI-flavor rewrites",
       "license": "see upstream",
@@ -53,13 +68,26 @@
       "hik_path": "GLM-OCR",
       "engine": "vLLM / SGLang / Ollama",
       "files": [
-        {"name": "model.safetensors", "size": "2.5GB"},
-        {"name": "tokenizer.json", "size": "6.5MB"},
-        {"name": "GLM-OCR-configs.zip", "size": "1.1MB"}
+        {
+          "name": "model.safetensors",
+          "size": "2.5GB"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": "6.5MB"
+        },
+        {
+          "name": "GLM-OCR-configs.zip",
+          "size": "1.1MB"
+        }
       ],
       "deploy": "0.9B GLM-V (CogViT + GLM-0.5B, MTP); OmniDocBench V1.5 94.62 (#1); 1.86 pages/s PDF; Ollama-deployable",
       "license": "see upstream",
-      "notes": "full HF configs included"
+      "notes": "full HF configs included",
+      "gh": {
+        "tag": "packs",
+        "prefix": "GLM-OCR__"
+      }
     },
     {
       "id": "Qwen-TTS",
@@ -67,9 +95,18 @@
       "hik_path": "Qwen-TTS",
       "engine": "transformers / vLLM (Qwen3-TTS stack)",
       "files": [
-        {"name": "model.safetensors", "size": "3.6GB"},
-        {"name": "speech_tokenizer/model.safetensors", "size": "650.7MB"},
-        {"name": "Qwen3-TTS-12Hz-1.7B-CustomVoice-configs.zip", "size": "1.7MB"}
+        {
+          "name": "model.safetensors",
+          "size": "3.6GB"
+        },
+        {
+          "name": "speech_tokenizer/model.safetensors",
+          "size": "650.7MB"
+        },
+        {
+          "name": "Qwen3-TTS-12Hz-1.7B-CustomVoice-configs.zip",
+          "size": "1.7MB"
+        }
       ],
       "deploy": "Qwen3-TTS-12Hz-1.7B-CustomVoice; 10 languages, 97ms streaming first packet, voice controlled by instruction",
       "license": "apache-2.0",
@@ -81,8 +118,14 @@
       "hik_path": "Qwen-image",
       "engine": "stable-diffusion.cpp / ComfyUI-GGUF",
       "files": [
-        {"name": "Qwen-Image-2.1-Turbo-Uncensored-BF16.gguf", "size": "15.3GB"},
-        {"name": "mmproj-Qwen-Image-2.1-Turbo-Uncensored-BF16.gguf", "size": "1.1GB"}
+        {
+          "name": "Qwen-Image-2.1-Turbo-Uncensored-BF16.gguf",
+          "size": "15.3GB"
+        },
+        {
+          "name": "mmproj-Qwen-Image-2.1-Turbo-Uncensored-BF16.gguf",
+          "size": "1.1GB"
+        }
       ],
       "deploy": "GGUF track (sd.cpp / ComfyUI GGUF nodes); mmproj alongside main weights",
       "license": "uncensored turbo merge; see upstream",
@@ -94,10 +137,22 @@
       "hik_path": "Anima",
       "engine": "ComfyUI (native)",
       "files": [
-        {"name": "Anima-2.9B-preview-v1_int8_convrot.safetensors", "size": "2.9GB"},
-        {"name": "qwen_3_06b_base.safetensors", "size": "1.1GB"},
-        {"name": "qwen_image_vae.safetensors", "size": "242.0MB"},
-        {"name": "Anima-2.9B_small-files.zip", "size": "3.0MB"}
+        {
+          "name": "Anima-2.9B-preview-v1_int8_convrot.safetensors",
+          "size": "2.9GB"
+        },
+        {
+          "name": "qwen_3_06b_base.safetensors",
+          "size": "1.1GB"
+        },
+        {
+          "name": "qwen_image_vae.safetensors",
+          "size": "242.0MB"
+        },
+        {
+          "name": "Anima-2.9B_small-files.zip",
+          "size": "3.0MB"
+        }
       ],
       "deploy": "Cosmos-Predict2-2B base; qwen_3_06b_base = text encoder, qwen_image_vae = VAE; Base/Aesthetic/Turbo variants (Turbo: CFG 1, 8-12 steps; Base: 30-50 steps, CFG 4-5); 512^2-1536^2; er_sde default sampler",
       "license": "see upstream",
@@ -109,8 +164,14 @@
       "hik_path": "NoobAI",
       "engine": "diffusers / ComfyUI / WebUI (dev branch)",
       "files": [
-        {"name": "NoobAI-XL-Vpred-v1.1-variant.safetensors", "size": "6.6GB"},
-        {"name": "NoobAI-XL-vpred_small-files.zip", "size": "124.4MB"}
+        {
+          "name": "NoobAI-XL-Vpred-v1.1-variant.safetensors",
+          "size": "6.6GB"
+        },
+        {
+          "name": "NoobAI-XL-vpred_small-files.zip",
+          "size": "124.4MB"
+        }
       ],
       "deploy": "v-prediction: EulerDiscreteScheduler + prediction_type v_prediction + rescale_betas_zero_snr true; 832x1216, 28 steps, CFG 5; small-files.zip = full diffusers layout",
       "license": "see upstream",
@@ -122,12 +183,30 @@
       "hik_path": "MiniMaxH3",
       "engine": "stable-diffusion.cpp sd-cli (vid_gen)",
       "files": [
-        {"name": "minimax_h3_fl2va_pruned-Q4_K_M.gguf", "size": "10.6GB"},
-        {"name": "Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf", "size": "14.0GB"},
-        {"name": "minimax_h3_video_vae_fp16.safetensors", "size": "4.9GB"},
-        {"name": "minimax_h3_audio_vae_fp32.safetensors", "size": "577.2MB"},
-        {"name": "MiniMax-H3-extras.zip", "size": "17.1KB"},
-        {"name": "SHA256SUMS", "size": "1021B"}
+        {
+          "name": "minimax_h3_fl2va_pruned-Q4_K_M.gguf",
+          "size": "10.6GB"
+        },
+        {
+          "name": "Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf",
+          "size": "14.0GB"
+        },
+        {
+          "name": "minimax_h3_video_vae_fp16.safetensors",
+          "size": "4.9GB"
+        },
+        {
+          "name": "minimax_h3_audio_vae_fp32.safetensors",
+          "size": "577.2MB"
+        },
+        {
+          "name": "MiniMax-H3-extras.zip",
+          "size": "17.1KB"
+        },
+        {
+          "name": "SHA256SUMS",
+          "size": "1021B"
+        }
       ],
       "deploy": "sd-cli --mode vid_gen --diffusion-model <fl2va> --llm <Sakura-TE> --vae <video_vae> --audio-vae <audio_vae> --diffusion-fa --backend te=cpu; 640x384, 25 frames, 4 steps, CFG 1; total ~32GB, needs 20G GPU (TE on CPU)",
       "license": "uncensored; adult-content compliance red line applies",
@@ -139,8 +218,14 @@
       "hik_path": "WeMM-Video",
       "engine": "unknown (weights-only)",
       "files": [
-        {"name": "model-00001-of-00002.safetensors", "size": "4.0GB"},
-        {"name": "model-00002-of-00002.safetensors", "size": "2.1GB"}
+        {
+          "name": "model-00001-of-00002.safetensors",
+          "size": "4.0GB"
+        },
+        {
+          "name": "model-00002-of-00002.safetensors",
+          "size": "2.1GB"
+        }
       ],
       "deploy": "NO configs/README in share (weights-only); engine identification pending upstream",
       "license": "unknown",
@@ -152,7 +237,10 @@
       "hik_path": "ACE-Music",
       "engine": "ACE-Music-V1-Flash (github.com/ACE-Music/ACE-Music-V1-Flash)",
       "files": [
-        {"name": "ACE-Music-V1-Flash-configs.zip", "size": "79.0MB"}
+        {
+          "name": "ACE-Music-V1-Flash-configs.zip",
+          "size": "79.0MB"
+        }
       ],
       "deploy": "configs only (weights NOT in share): lm/{fp8,int4,int8,mlx-4bit,mlx-8bit,mxfp8} + dit/decoder/drafter configs; Qwen3.5-2B looped transformer; 48kHz stereo full-song streaming; RTX5090 first audio 4.4s; 8G GPU sufficient; NV/AMD/Apple/Vulkan/CPU",
       "license": "see upstream repo",
@@ -164,7 +252,10 @@
       "hik_path": "AIGC检测",
       "engine": "transformers + peft",
       "files": [
-        {"name": "DetectAnyLLM-detector-adapters-zh-en.zip", "size": "11.4MB"}
+        {
+          "name": "DetectAnyLLM-detector-adapters-zh-en.zip",
+          "size": "11.4MB"
+        }
       ],
       "deploy": "DetectAnyLLM PEFT adapters (zh + en, 11.4MB each) on Qwen2-0.5B base; load adapter for LLM-text detection",
       "license": "see upstream",
