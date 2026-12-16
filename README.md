@@ -4,7 +4,7 @@ One-command deployment of **Qwen4-35B-A3B-Uncensored (Q4_K_M GGUF)** on Moore Th
 
 **Start here:** `references/PLAN.md` (engine × platform matrix, execution playbook, cost guardrails) and `references/lessons.md` (18 field-tested lessons). Pre-flight BEFORE renting any GPU: `python3 scripts/remote/check_arch.py --finger <hf-repo>`.
 
-**Cross-platform runtime package:** `bash scripts/install_runtime.sh` auto-detects the platform (MUSA / CUDA / macOS) and installs the matching prebuilt engine from `scripts/manifests/*.env` — zero compile on CUDA/macOS (ollama v0.40.22, qwen4exp verified); MUSA new-arch models take the cardless compile track (`scripts/remote/build_musa.sh`).
+**Cross-platform runtime package:** `bash scripts/install_runtime.sh` auto-detects the platform (MUSA / CUDA / macOS) and installs the matching prebuilt engine — each component fetched via a 3-source ladder (local cache → this repo's **v3.0.0 Release assets** → official upstream → ghfast.top fallback), every source rejected unless its **sha256 matches the final artifact** (see `scripts/manifests/*.env`). Zero compile on CUDA/macOS (ollama v0.40.22, qwen4exp verified); MUSA new-arch models take the cardless compile track (`scripts/remote/build_musa.sh`).
 
 ```
 public ──► :6006  claude_proxy ─── /v1/messages (+count_tokens) ── translate ─┐
