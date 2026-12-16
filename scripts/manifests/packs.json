@@ -26,7 +26,11 @@
       ],
       "deploy": "skill default model; runtime-deps zip = llama.cpp v1.1.1 source tar + build-nvidia-cuda.sh / build-mthreads-musa.sh / build-cpu.sh + DEPENDENCIES.txt (reproducible build, no version drift)",
       "license": "uncensored AD merge; terms in pack README",
-      "notes": "single-file 35.9GB gguf (not sharded)"
+      "notes": "single-file 35.9GB gguf (not sharded)",
+      "gh": {
+        "tag": "packs",
+        "prefix": "Qwen4-MoE__"
+      }
     },
     {
       "id": "Jev-flash",
