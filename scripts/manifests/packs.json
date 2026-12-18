@@ -304,6 +304,220 @@
         "tag": "packs",
         "prefix": "AIGC-Detect__"
       }
+    },
+    {
+      "id": "Kimi-K3-Uncensored",
+      "category": "llm",
+      "engine": "llama.cpp (Q2_K GGUF, 38 shards)",
+      "hf": {
+        "repo": "Blackfrost-AI/KIMI-K3-Q2_K-GGUF-ABLITERATED",
+        "revision": "b233c5abd8be7080ce1cc11a04894cac67fc1dd8"
+      },
+      "files": [
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00001-of-00038.gguf",
+          "size": "28.91GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00002-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00003-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00004-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00005-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00006-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00007-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00008-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00009-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00010-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00011-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00012-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00013-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00014-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00015-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00016-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00017-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00018-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00019-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00020-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00021-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00022-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00023-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00024-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00025-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00026-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00027-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00028-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00029-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00030-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00031-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00032-of-00038.gguf",
+          "size": "27.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00033-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00034-of-00038.gguf",
+          "size": "28.90GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00035-of-00038.gguf",
+          "size": "18.73GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00036-of-00038.gguf",
+          "size": "8.98GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00037-of-00038.gguf",
+          "size": "9.50GB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-00038-of-00038.gguf",
+          "size": "660.7MB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-SMOKE.json",
+          "size": "0.0MB"
+        },
+        {
+          "name": "KIMI-K3-MXP4-DERISKED-Q2_K-SMOKE.md",
+          "size": "0.0MB"
+        },
+        {
+          "name": "LICENSE",
+          "size": "0.0MB"
+        },
+        {
+          "name": "README.md",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/README.md",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/docs/HARDWARE.md",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/docs/TROUBLESHOOTING.md",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/scripts/build_llama_k3.sh",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/scripts/download_model.sh",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/scripts/env.example",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/scripts/serve.sh",
+          "size": "0.0MB"
+        },
+        {
+          "name": "deployment-kit/scripts/smoke_chat.sh",
+          "size": "0.0MB"
+        }
+      ],
+      "deploy": "38-shard abliterated Q2_K GGUF of Kimi K3 (2.8T MoE / 104B active); llama-server -m <dest>/KIMI-K3-MXP4-DERISKED-Q2_K-00001-of-00038.gguf (auto-loads all shards) -ngl 999 -c 32768; needs ~1TB disk",
+      "license": "Kimi K3 license (see LICENSE in pack)",
+      "notes": "community uncensored/abliterated quant; archived from hf-mirror mirror of the HF repo, revision pinned; 1009.5GB total"
     }
   ]
 }

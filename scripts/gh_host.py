@@ -84,13 +84,37 @@ def file_state(st, pack, rel, size):
 # GitHub API
 # ---------------------------------------------------------------------------
 
-def gh_request(url, token, method="GET", data=None, ctype=None):
-    req = urllib.request.Request(url, method=method, data=data,
-                                 headers={**UA, "Authorization": f"Bearer {token}",
-                                          **({"Content-Type": ctype} if ctype else {})})
+def gh_request(url, token=None, method="GET", data=None, ctype=None):
+    hdr = {**UA}
+    if token:
+        hdr["Authorization"] = f"Bearer {token}"
+    if ctype:
+        hdr["Content-Type"] = ctype
+    req = urllib.request.Request(url, method=method, data=data, headers=hdr)
     with urllib.request.urlopen(req, timeout=120) as r:
         body = r.read()
     return json.loads(body) if body else {}
+
+
+HF_MIRROR = "https://hf-mirror.com"
+
+
+def hf_items(repo, rev="main", pat=None):
+    """List a Hugging Face repo (via hf-mirror) as stream items.
+    Anonymous access; sizes come from the API blobs=true listing."""
+    d = gh_request(f"{HF_MIRROR}/api/models/{repo}?blobs=true")
+    items = []
+    for s in d.get("siblings", []):
+        rel = s["rfilename"]
+        if rel == ".gitattributes" or (pat is not None and not pat.search(rel)):
+            continue
+        size = s.get("size")
+        if size is None:
+            raise SystemExit(f"hf: no size for {rel} (repo listing needs blobs)")
+        items.append({"rel": rel, "size": size,
+                      "url": f"{HF_MIRROR}/{repo}/resolve/{rev}/"
+                             f"{urllib.parse.quote(rel)}"})
+    return items
 
 
 def list_assets(tag, token):
@@ -287,6 +311,10 @@ def main(argv=None):
     ap.add_argument("--pass", dest="password", default="5807")
     ap.add_argument("--pack", help="pack id from manifests/packs.json")
     ap.add_argument("--only", help="regex on full share relpath")
+    ap.add_argument("--hf-repo",
+                    help="host a Hugging Face repo (via hf-mirror) instead "
+                         "of the Hiksemi share, e.g. owner/repo")
+    ap.add_argument("--hf-rev", default="main")
     ap.add_argument("--release", default=DEFAULT_RELEASE)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--manifest", action="store_true",
@@ -300,10 +328,14 @@ def main(argv=None):
         raise SystemExit("need --pack ID and/or --only REGEX")
     import re as _re
     pat = _re.compile(a.only) if a.only else None
-    hik = load_pack(a.pack)["hik_path"] if a.pack else None
-    items = [it for it in walk(a.share, a.password)
-             if (hik is None or it["rel"].startswith(hik + "/"))
-             and (pat is None or pat.search(it["rel"]))]
+    if a.hf_repo:
+        items = hf_items(a.hf_repo, a.hf_rev, pat)
+        hik = None
+    else:
+        hik = load_pack(a.pack).get("hik_path") if a.pack else None
+        items = [it for it in walk(a.share, a.password)
+                 if (hik is None or it["rel"].startswith(hik + "/"))
+                 and (pat is None or pat.search(it["rel"]))]
     if hik:
         for it in items:
             it["rel"] = it["rel"][len(hik) + 1:]
@@ -332,8 +364,9 @@ def main(argv=None):
                 log(f"  {it['rel']} attempt {attempt + 1}: {e}")
                 if attempt == RETRIES - 1:
                     raise
-                refresh_url(st, pack, hik, a.share, a.password)
-                url = fs["urls"].get(it["rel"], url)
+                if not a.hf_repo:
+                    refresh_url(st, pack, hik, a.share, a.password)
+                    url = fs["urls"].get(it["rel"], url)
     if a.manifest and a.pack:
         update_manifest(a.pack, a.release)
         log(f"manifest stamped: {a.pack}")

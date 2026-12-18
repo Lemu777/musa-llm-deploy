@@ -159,3 +159,19 @@ def test_file_state_and_manifest(tmp_path, monkeypatch):
     monkeypatch.setattr(gh, "STATE_DIR", tmp_path)
     gh.save_state(st)
     assert gh.load_state()["files"]["P/a.bin"]["size"] == 100
+
+
+def test_hf_items(monkeypatch):
+    import re
+    monkeypatch.setattr(gh, "gh_request", lambda url, *a, **k: {
+        "siblings": [
+            {"rfilename": ".gitattributes", "size": 10},
+            {"rfilename": "README.md", "size": 100},
+            {"rfilename": "sub/model-00001.gguf", "size": 2 * 10**9},
+        ]})
+    items = gh.hf_items("o/r", "main", re.compile(r"\.gguf$"))
+    assert [i["rel"] for i in items] == ["sub/model-00001.gguf"]
+    assert items[0]["url"] == ("https://hf-mirror.com/o/r/resolve/main/"
+                               "sub/model-00001.gguf")
+    allit = gh.hf_items("o/r")
+    assert {i["rel"] for i in allit} == {"README.md", "sub/model-00001.gguf"}
