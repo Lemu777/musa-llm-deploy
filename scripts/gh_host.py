@@ -181,21 +181,73 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+PAR_WORKERS = int(os.environ.get("GH_HOST_WORKERS", "8"))
+PAR_SUB = 8 << 20                  # sub-range size per parallel request
+PAR_WINDOW = 2 * PAR_WORKERS       # bounded in-flight futures
+
+
+def _fetch_range(url, a, b):
+    """Fetch bytes [a, b] (inclusive) in one HTTP range request."""
+    req = urllib.request.Request(url, headers={
+        **UA, "Range": f"bytes={a}-{b}"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        chunks = []
+        while True:
+            c = r.read(1 << 20)
+            if not c:
+                break
+            chunks.append(c)
+    out = b"".join(chunks)
+    want = b - a + 1
+    if len(out) != want:
+        raise IOError(f"short range {a}-{b}: got {len(out)}/{want}")
+    return out
+
+
+def _parallel_range(url, start, end):
+    """Yield bytes of [start, end] in order, fetched over parallel range
+    connections (single hf-mirror connections are erratic: 0.1-2MB/s)."""
+    from concurrent.futures import ThreadPoolExecutor
+    total = end - start + 1
+    n = (total + PAR_SUB - 1) // PAR_SUB
+
+    def fetch(i):
+        a = start + i * PAR_SUB
+        return _fetch_range(url, a, min(end, a + PAR_SUB - 1))
+
+    with ThreadPoolExecutor(max_workers=PAR_WORKERS) as ex:
+        futs = {}
+        i = 0
+        while i < min(n, PAR_WINDOW):
+            futs[i] = ex.submit(fetch, i)
+            i += 1
+        for k in range(n):
+            yield futs.pop(k).result()
+            if i < n:
+                futs[i] = ex.submit(fetch, i)
+                i += 1
+
+
 def _frame_source(size, offset, url):
     """Yield (kind, bytes) from tar-stream `offset` (block-aligned) to end:
     ('data', b) for source-file bytes, ('tail', zeros) for pad+EOF."""
     fpos = gh_tar.file_pos_at(offset)
     got = 0
     if fpos < size:
-        req = urllib.request.Request(url, headers={
-            **UA, **({"Range": f"bytes={fpos}-"} if fpos else {})})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            while True:
-                b = r.read(CHUNK)
-                if not b:
-                    break
+        if size - fpos > PAR_SUB * 2 and PAR_WORKERS > 1:
+            for b in _parallel_range(url, fpos, size - 1):
                 got += len(b)
                 yield "data", b
+        else:
+            req = urllib.request.Request(url, headers={
+                **UA, **({"Range": f"bytes={fpos}-"} if fpos else {})})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                while True:
+                    b = r.read(CHUNK)
+                    if not b:
+                        break
+                    got += len(b)
+                    yield "data", b
         want = size - fpos
         if got != want:
             raise IOError(f"short read {got}/{want} (share url expired?)")
