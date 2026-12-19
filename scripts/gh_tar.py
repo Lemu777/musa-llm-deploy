@@ -68,7 +68,7 @@ def tar_header(name, size, mode=0o644, mtime=None):
         if cut <= 0:
             raise ValueError(f"tar name too long: {name}")
         prefix_b, name_b = name_b[:cut], name_b[cut + 1:]
-    mtime = int(mtime if mtime is not None else time.time())
+    mtime = int(mtime if mtime is not None else 0)   # deterministic: same bytes every run
     buf = bytearray(512)
     buf[0:len(name_b)] = name_b            # name[100]
     buf[100:108] = _octal(mode, 8)         # mode

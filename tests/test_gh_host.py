@@ -42,6 +42,7 @@ def test_tar_header_roundtrip():
     with tarfile.open(fileobj=io.BytesIO(hdr), mode="r") as tf:
         m = tf.next()
         assert m.name == "deep/dir/model.bin" and m.size == 1000
+    assert gt.tar_header("a.bin", 1) == gt.tar_header("a.bin", 1)  # deterministic
 
 
 def test_stream_math():
