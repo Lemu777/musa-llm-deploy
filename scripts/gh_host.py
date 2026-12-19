@@ -213,7 +213,15 @@ def _parallel_range(url, start, end):
 
     def fetch(i):
         a = start + i * PAR_SUB
-        return _fetch_range(url, a, min(end, a + PAR_SUB - 1))
+        b = min(end, a + PAR_SUB - 1)
+        last = None
+        for attempt in range(4):
+            try:
+                return _fetch_range(url, a, b)
+            except Exception as e:          # truncated/429/connection drop
+                last = e
+                time.sleep(2 * (attempt + 1))
+        raise last
 
     with ThreadPoolExecutor(max_workers=PAR_WORKERS) as ex:
         futs = {}
