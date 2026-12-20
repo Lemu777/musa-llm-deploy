@@ -187,21 +187,15 @@ PAR_WINDOW = 2 * PAR_WORKERS       # bounded in-flight futures
 
 
 def _fetch_range(url, a, b):
-    """Fetch bytes [a, b] (inclusive) in one HTTP range request."""
-    req = urllib.request.Request(url, headers={
-        **UA, "Range": f"bytes={a}-{b}"})
-    with urllib.request.urlopen(req, timeout=300) as r:
-        chunks = []
-        while True:
-            c = r.read(1 << 20)
-            if not c:
-                break
-            chunks.append(c)
-    out = b"".join(chunks)
+    """Fetch bytes [a, b] (inclusive) in one HTTP range request (curl)."""
     want = b - a + 1
-    if len(out) != want:
-        raise IOError(f"short range {a}-{b}: got {len(out)}/{want}")
-    return out
+    out = subprocess.run(
+        ["curl", "-sSL", "--max-time", "600", "-r", f"{a}-{b}", url],
+        capture_output=True)
+    if out.returncode != 0 or len(out.stdout) != want:
+        raise IOError(f"short range {a}-{b}: rc={out.returncode} "
+                      f"got {len(out.stdout)}/{want}")
+    return out.stdout
 
 
 def _parallel_range(url, start, end):
