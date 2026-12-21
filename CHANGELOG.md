@@ -3,6 +3,20 @@
 所有重要改动都会记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v4.2.1] - 2026-12-21
+
+超大 HF 仓库零磁盘托管（Kimi-K3-Uncensored Q2_K，1009.5GB / 38 shards）。
+
+### 新增 Added
+- **`gh_host.py --hf-repo owner/name`**：源从海康改为 Hugging Face——匿名走 hf-mirror API（`?blobs=true` 取每文件字节数）列文件，`resolve` URL 用 HTTP Range 拉取；与海康源共用同一条零磁盘流水线（sha256 → tar → zstd 帧 → ≤1.5G 卷 → Release `packs`），packs.json 自动写 `hf:{repo,revision}`。
+- **并行分段下载**：单条 hf-mirror 连接 0.1-2MB/s 且易断；改为 curl 子进程 8 workers × 8MB 子段、有界 in-flight 窗口、每子段重试 4 次，速度升至 5-15MB/s（3-4x）。大文件直接流式进 tar，无整文件落盘。
+- **确定性 tar**：ustar header 的 mtime 统一写 0，同一源重跑产生完全一致的字节流（续跑/重传可校验）。
+- **`packs.json` 新增 `Kimi-K3-Uncensored`**：38 个分片 649 卷 + sha256 清单，托管至 Release `packs`（prefix `Kimi-K3-Uncensored__`）。
+
+### 验证 Verified
+- `tests/test_gh_host.py` 7 passed；GLM-OCR 小文件全链路回归通过（201 → 幂等 422/skip → 匿名拉取校验合并）。
+- 真长跑：Kimi 50 文件 / 649 卷，帧级 checkpoint 续跑实测（杀进程重启后从已完成卷继续，无重复资产）。
+
 ## [v4.2.0] - 2026-12-16
 
 海康 118.6GB 能力包 → GitHub Release 直达托管 + 任意机器一键配置。

@@ -49,6 +49,7 @@ The `ENGINE=llama` track starts through a **degrading perf ladder**: rungs are p
 | Hiksemi share fetch (zero-browser: mint/get_list/Range-resume + packs.json registry of 12 packs: LLM/OCR/TTS/image/video/music/detection) | 海康智存 share-A9Y9PZ protocol reverse-engineering | `python3 scripts/hiksemi_fetch.py --share A9Y9PZ --pass 5807 --list` / `--dest packs/ --pack GLM-OCR [--sha256 SHA256SUMS]` |
 | packs zero-disk hosting to GitHub (Hiksemi→stream→tar→zstd frames→≤1.5G volumes→Release `packs`; frame-level checkpoint resume; state in `.wip/gh-host/`) | v4.2 | `GH_TOKEN=… python3 scripts/gh_host.py --pack GLM-OCR --manifest [--dry-run]` |
 | one-command pack setup on any machine (asset resolve via token/HTML, fetch, sha256 verify, rejoin, print per-model launch cmd) | v4.2 | `bash scripts/pack_setup.sh --list` / `bash scripts/pack_setup.sh GLM-OCR [dest]` |
+| Huge HF-repo hosting to GitHub (`--hf-repo owner/name`: anonymous hf-mirror resolve, parallel range fetch, same zero-disk pipeline; e.g. 1009.5GB Kimi-K3-Uncensored in 649 volumes) | v4.2.1 | `GH_TOKEN=… python3 scripts/gh_host.py --pack Kimi-K3-Uncensored --hf-repo Blackfrost-AI/KIMI-K3-Q2_K-GGUF-ABLITERATED --manifest` |
 
 Everything is **idempotent and resumable**, tracked in `state.json` (`building → prepared → ready → serving`): kill it, reboot it, re-run it — finished steps are skipped.
 

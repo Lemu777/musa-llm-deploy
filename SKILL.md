@@ -96,6 +96,10 @@ export GH_TOKEN=ghp_xxx   # 需要 repo write
 python3 scripts/gh_host.py --pack GLM-OCR --manifest     # 托管整包并注册 gh 字段
 python3 scripts/gh_host.py --pack GLM-OCR --dry-run      # 只列计划
 python3 scripts/gh_host.py --only 'tokenizer\.json'      # 跨包正则
+#   --hf-repo owner/name：源改 HF 仓库（hf-mirror 匿名 API 列文件 + 并行 Range 下载
+#   8 workers/8MB 子段；适用于 >100G 超大仓，无需海康分享）
+GH_TOKEN=… python3 scripts/gh_host.py --pack Kimi-K3-Uncensored \
+    --hf-repo Blackfrost-AI/KIMI-K3-Q2_K-GGUF-ABLITERATED --manifest
 
 # packs 一键配置（v4.2）：任意机器拉取→sha256 校验→合并解包→打印启动命令
 bash scripts/pack_setup.sh --list                        # 12 包速查
